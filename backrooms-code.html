@@ -981,6 +981,11 @@
             timeAlive: 0,
             levelTime: 0,
             displacementCount: 0,
+            l1DistWalked: 0,
+            l1FirstLmSpawned: false,
+            l1FirstLmChunkKey: null,
+            l1FirstLmFound: false,
+            l1FlickersSurvived: 0,
             hp: 100,
             stamina: 100,
             hydration: 100,
@@ -1041,6 +1046,7 @@
             collectPayoutCooldown: 0,
             mushroomCooldown: 0,
             warpCooldown: 0,
+            lastShoutAt: -99,
             berryBlockTimer: 0,
             swingAnim: 0
         };
@@ -1147,6 +1153,7 @@
         const chunkRevisions = new Map();
         const yarnMarkers = [];
         const l1Entities = [];
+        const bloodEffects = [];
         const crateCache = new Map();
         let alphaBaseData = null;
         let activePathsData = null;
@@ -1247,94 +1254,115 @@
             return 'pitfall';
         }
 
-        function getLandmarkSpec(cx, cz) {
-            const key = `${cx},${cz}`;
+        const L1_BASES = {
+            meg: { name: 'M.E.G. Alpha 基地', x: ALPHA_BASE_X, z: ALPHA_BASE_Z + ALPHA_HALF_D },
+            bntg: { name: 'B.N.T.G. 商人之家', x: 9 * CHUNK_SIZE, z: -4 * CHUNK_SIZE },
+            ariane: { name: '阿丽亚娜 · 希波克拉底-1', x: -9 * CHUNK_SIZE, z: -5 * CHUNK_SIZE },
+            nomad: { name: '游牧部落临时营地', x: 6 * CHUNK_SIZE, z: 4 * CHUNK_SIZE },
+            speed: { name: '速切玩家报名点', x: -6 * CHUNK_SIZE, z: 4 * CHUNK_SIZE }
+        };
+
+        const FACTION_GLOW = {
+            meg: 0xfff3a1,
+            bntg: 0x9ef0b8,
+            ariane: 0xe6c2ff,
+            nomad: 0x8be2f7,
+            speed: 0xc4cbff
+        };
+
+        function getBearingInfo(fromX, fromZ, toX, toZ) {
+            const dx = toX - fromX;
+            const dz = toZ - fromZ;
+            if (Math.hypot(dx, dz) < CHUNK_SIZE * 0.85) return '【就在前方不远】';
+            const deg = ((Math.atan2(dx, -dz) * 180 / Math.PI) % 360 + 360) % 360;
+            const names = ['正北', '北偏东', '东北', '东偏北', '正东', '东偏南', '东南', '南偏东', '正南', '南偏西', '西南', '西偏南', '正西', '西偏北', '西北', '北偏西'];
+            const idx = Math.round(deg / 22.5) % 16;
+            return `【${names[idx]} ${String(Math.round(deg) % 360).padStart(3, '0')}°】`;
+        }
+
+        function getFixedLandmarkDef(key) {
             const table = {
-                '0,-1': {
-                    id: 'lm_meg_0', faction: 'meg', cloth: 'l1MegCloth', arrowMat: 'dirArrowMeg', nextDx: 0, nextDz: -1, kind: 'almond', label: '按 [E] 取走罗经点物资并读纸条',
-                    title: 'M.E.G. 罗经点 · 留下的纸条',
-                    style: 'meg-style',
-                    body: '“你好，流浪者！恭喜你成功抵达此处，可谓吉星高照。探险者总署为你奉上这瓶特别制作的杏仁水。\n\n请对照上方罗盘与地面箭头，保持【正北 0°】前行即可沿黄色布条找到巡逻队与 Alpha 基地；若想寻找其他聚居地，可从此处转向【正东 90°】找 B.N.T.G.，或【西偏北 297°】找阿丽亚娜医疗站。\n\n若取走了物资，请记得取下布料并平铺在地上。旁边铁门上方亮着绿色应急灯，那通往安全的小径。”'
-                },
-                '0,-3': {
-                    id: 'lm_meg_1', faction: 'meg', cloth: 'l1MegCloth', arrowMat: 'dirArrowMeg', nextDx: 0, nextDz: -1, kind: 'ration', label: '按 [E] 取走罗经点口粮',
-                    title: 'M.E.G. 罗经点 · 北行补给点',
-                    style: 'meg-style',
-                    body: '“距 Alpha 基地西风区主入口仍有相当一段非欧距离。请继续保持【正北 0°】沿黄色布条前行。\n\n打开板条箱前务必先打光检查——里面不只有物资，也可能有碎玻璃或死老鼠。”'
-                },
-                '0,-6': {
-                    id: 'lm_meg_2', faction: 'meg', cloth: 'l1MegCloth', arrowMat: 'dirArrowMeg', nextDx: 0, nextDz: -1, kind: 'bandage', label: '按 [E] 取走罗经点绷带',
-                    title: 'M.E.G. 罗经点 · 巡逻哨前哨',
-                    style: 'meg-style',
-                    body: '“保持【正北 0°】再走两个区块就能见到穿淡黄外套的罗经点巡逻队了。如果头顶灯光突然闪烁，立刻关闭手电，顺着墙壁摸到发光绿色应急灯进入小径避难！\n\n小径并非绝对安全：若有实体顺着动静追进小径，必须立刻用家具或木板抵住铁门，但千万别动天然门锁！”'
-                },
-                '2,-1': {
-                    id: 'lm_bntg_0', faction: 'bntg', cloth: 'l1BntgCloth', arrowMat: 'dirArrowBntg', nextDx: 3, nextDz: -1, kind: 'scrap', label: '按 [E] 查看 B.N.T.G. 绿色地标',
-                    title: 'B.N.T.G. · 跃金段贸易指引',
-                    style: 'bntg-style',
-                    body: '“想要在后室买到顺手的装备或滋水枪？沿地面绿色箭头朝【东偏北 72°】深入跃金段，那里板条箱远比别处密集。带够杏仁水或废品零件，欢迎光临商人之家！”'
-                },
-                '5,-2': {
-                    id: 'lm_bntg_1', faction: 'bntg', cloth: 'l1BntgCloth', arrowMat: 'dirArrowBntg', nextDx: 3, nextDz: -2, kind: 'ration', label: '按 [E] 查看 B.N.T.G. 补给点',
-                    title: 'B.N.T.G. · 采集总监卡鲁姆提示',
-                    style: 'bntg-style',
-                    body: '“贪心是收集者的大忌，而耐心是制胜法宝。永远先确认箱子里是什么再伸手。朝【东北偏东 56°】继续前行，商人之家就在前方。”'
-                },
-                '8,-4': {
-                    id: 'lm_bntg_2', faction: 'bntg', cloth: 'l1BntgCloth', arrowMat: 'dirArrowBntg', nextDx: 1, nextDz: 0, kind: 'yarn', label: '按 [E] 查看 B.N.T.G. 门前地标',
-                    title: 'B.N.T.G. · 临近商人之家',
-                    style: 'bntg-style',
-                    body: '“向【正东 90°】走一个区块就是跃金段『商人之家』，我们的据点受雇佣兵把守。只要拿得出交换物资，我们提供比过道安全得多的庇护。”'
-                },
-                '-2,-2': {
-                    id: 'lm_ariane_0', faction: 'ariane', cloth: 'l1ArianeCloth', arrowMat: 'dirArrowAriane', nextDx: -3, nextDz: -1, kind: 'bandage', label: '按 [E] 查看阿丽亚娜紫色地标',
-                    title: '阿丽亚娜集团 · 医疗站指引',
-                    style: 'ariane-style',
-                    body: '“若在探索中负伤或受到花园段植物异变影响，请沿紫色箭头向【西偏北 288°】进入哥特段，寻找『希波克拉底-1』医疗站。我们无偿救助所有流浪者。”'
-                },
-                '-5,-3': {
-                    id: 'lm_ariane_1', faction: 'ariane', cloth: 'l1ArianeCloth', arrowMat: 'dirArrowAriane', nextDx: -3, nextDz: -2, kind: 'almond', label: '按 [E] 查看阿丽亚娜补给点',
-                    title: '阿丽亚娜集团 · C.L.I.P.P. 备忘',
-                    style: 'ariane-style',
-                    body: '“过道受非欧几何影响。若盯住某个彩柱走了很久仍无法靠近，说明它远比看上去更远——请立即更换参照物。沿【西北偏西 304°】继续前行。”'
-                },
-                '-8,-5': {
-                    id: 'lm_ariane_2', faction: 'ariane', cloth: 'l1ArianeCloth', arrowMat: 'dirArrowAriane', nextDx: -1, nextDz: 0, kind: 'disinfectant', label: '按 [E] 查看希波克拉底指引',
-                    title: '阿丽亚娜集团 · 临近希波克拉底-1',
-                    style: 'ariane-style',
-                    body: '“向【正西 270°】走一个区块即是『希波克拉底-1』。进站前请留意门边不要有尾随的实体。”'
-                },
-                '2,2': {
-                    id: 'lm_nomad_0', faction: 'nomad', cloth: 'l1NomadCloth', arrowMat: 'dirArrowNomad', nextDx: 2, nextDz: 1, kind: 'yarn', label: '按 [E] 查看游牧部落青色地标',
-                    title: '游牧部落 · 小径扎营指南',
-                    style: 'nomad-style',
-                    body: '“小径不是单个房间，而是错综复杂的长廊网络。用 [T] 放置线团防止迷路；实体偶尔会闯进小径，只有关门并用家具/木板抵住才能挡住它，绝不可扣上天然门锁！朝【东南偏东 117°】可寻我们营地。”'
-                },
-                '4,3': {
-                    id: 'lm_nomad_1', faction: 'nomad', cloth: 'l1NomadCloth', arrowMat: 'dirArrowNomad', nextDx: 2, nextDz: 1, kind: 'matches', label: '按 [E] 查看游牧生火警示',
-                    title: '游牧部落 · 生火与通风警告',
-                    style: 'nomad-style',
-                    body: '“撬箱获得的木板加上火柴可以在小径生营火。但生火前务必抬头确认天花板是否有通风口，否则烟雾会把你呛死。继续向【东南偏东 117°】走即可见到临时营地。”'
-                },
-                '-2,2': {
-                    id: 'lm_speed_0', faction: 'speed', cloth: 'l1SpeedCloth', arrowMat: 'dirArrowSpeed', nextDx: -2, nextDz: 1, kind: 'yarn', label: '按 [E] 查看速切玩家地标',
-                    title: '速切玩家 · 可控切行提示',
-                    style: 'speed-style',
-                    body: '“想了解可控切行与非欧地形规律？沿深蓝箭头向【西南偏西 243°】前往我们的临时报名点。”'
-                },
-                '-4,3': {
-                    id: 'lm_speed_1', faction: 'speed', cloth: 'l1SpeedCloth', arrowMat: 'dirArrowSpeed', nextDx: -2, nextDz: 1, kind: 'almond', label: '按 [E] 查看速切前哨地标',
-                    title: '速切玩家 · 报名点近在咫尺',
-                    style: 'speed-style',
-                    body: '“别在过道里对实体硬刚，学会用障碍和转角拉扯。继续朝【西南偏西 243°】走就能见到我们的帐篷了。”'
-                }
+                '0,-5': { id: 'lm_meg_1', faction: 'meg', cloth: 'l1MegCloth', target: 'meg', kind: 'ration', label: '按 [E] 取走罗经点口粮并读纸条', title: 'M.E.G. 罗经点 · 北行补给点', style: 'meg-style', bodyFn: (b, wx, wz) => `“距 Alpha 基地西风区主入口仍有相当一段非欧距离。请对照罗盘保持${b}沿黄色布条前行；若需交易可转${getBearingInfo(wx, wz, L1_BASES.bntg.x, L1_BASES.bntg.z)}，伤重请往${getBearingInfo(wx, wz, L1_BASES.ariane.x, L1_BASES.ariane.z)}。\n\n打开板条箱前务必先打光检查——里面不只有物资，也可能有碎玻璃或死老鼠。”` },
+                '0,-7': { id: 'lm_meg_2', faction: 'meg', cloth: 'l1MegCloth', target: 'meg', kind: 'bandage', label: '按 [E] 取走罗经点绷带并读纸条', title: 'M.E.G. 罗经点 · 巡逻哨前哨', style: 'meg-style', bodyFn: (b) => `“保持${b}继续前行就能见到穿淡黄外套的罗经点巡逻队了。如果头顶灯光突然闪烁，立刻关闭手电，顺着墙壁摸到发光绿色应急灯进入小径避难！\n\n小径并非绝对安全：若有实体顺着动静追进小径，必须立刻用家具或木板抵住铁门，但千万别动天然门锁！”` },
+                '4,-2': { id: 'lm_bntg_0', faction: 'bntg', cloth: 'l1BntgCloth', target: 'bntg', kind: 'scrap', label: '按 [E] 查看 B.N.T.G. 绿色布条', title: 'B.N.T.G. · 跃金段贸易指引', style: 'bntg-style', bodyFn: (b) => `“想要在后室换到顺手的装备或滋水枪？对照罗盘朝${b}深入跃金段，那里板条箱远比别处密集。带够杏仁水或废品零件，欢迎光临商人之家！”` },
+                '6,-3': { id: 'lm_bntg_1', faction: 'bntg', cloth: 'l1BntgCloth', target: 'bntg', kind: 'ration', label: '按 [E] 查看 B.N.T.G. 补给点', title: 'B.N.T.G. · 采集总监卡鲁姆提示', style: 'bntg-style', bodyFn: (b) => `“贪心是收集者的大忌，而耐心是制胜法宝。永远先确认箱子里是什么再伸手。朝${b}继续前行，商人之家就在前方。”` },
+                '8,-4': { id: 'lm_bntg_2', faction: 'bntg', cloth: 'l1BntgCloth', target: 'bntg', kind: 'yarn', label: '按 [E] 查看 B.N.T.G. 门前布条', title: 'B.N.T.G. · 临近商人之家', style: 'bntg-style', bodyFn: (b) => `“朝${b}走一个区块就是跃金段『商人之家』，我们的据点受雇佣兵把守。只要拿得出交换物资，我们提供比过道安全得多的庇护。”` },
+                '-4,-2': { id: 'lm_ariane_0', faction: 'ariane', cloth: 'l1ArianeCloth', target: 'ariane', kind: 'bandage', label: '按 [E] 查看阿丽亚娜紫色布条', title: '阿丽亚娜集团 · 医疗站指引', style: 'ariane-style', bodyFn: (b) => `“若在探索中负伤或受到花园段植物异变影响，请对照罗盘向${b}进入哥特段，寻找『希波克拉底-1』医疗站。我们无偿救助所有流浪者。”` },
+                '-6,-3': { id: 'lm_ariane_1', faction: 'ariane', cloth: 'l1ArianeCloth', target: 'ariane', kind: 'almond', label: '按 [E] 查看阿丽亚娜补给点', title: '阿丽亚娜集团 · C.L.I.P.P. 备忘', style: 'ariane-style', bodyFn: (b) => `“过道受非欧几何影响。若盯住某个参照物走了很久仍无法靠近，说明它远比看上去更远——请立即更换地标。继续朝${b}前行。”` },
+                '-8,-5': { id: 'lm_ariane_2', faction: 'ariane', cloth: 'l1ArianeCloth', target: 'ariane', kind: 'disinfectant', label: '按 [E] 查看希波克拉底前布条', title: '阿丽亚娜集团 · 临近希波克拉底-1', style: 'ariane-style', bodyFn: (b) => `“朝${b}走一个区块即是『希波克拉底-1』。进站前请留意门边不要有尾随的实体。”` },
+                '4,3': { id: 'lm_nomad_0', faction: 'nomad', cloth: 'l1NomadCloth', target: 'nomad', kind: 'yarn', label: '按 [E] 查看游牧部落青色布条', title: '游牧部落 · 小径扎营指南', style: 'nomad-style', bodyFn: (b) => `“小径不是单个房间，而是错综复杂的长廊网络。用 [T] 放置线团防止迷路；实体偶尔会闯进小径，只有关门并用家具/木板抵住才能挡住它，绝不可扣上天然门锁！朝${b}可寻我们营地。”` },
+                '5,3': { id: 'lm_nomad_1', faction: 'nomad', cloth: 'l1NomadCloth', target: 'nomad', kind: 'matches', label: '按 [E] 查看游牧生火警示', title: '游牧部落 · 生火与通风警告', style: 'nomad-style', bodyFn: (b) => `“撬箱获得的木板加上火柴可以在小径生营火。但生火前务必抬头确认天花板是否有通风口，否则烟雾会把你呛死。朝${b}即可见到临时营地。”` },
+                '-4,3': { id: 'lm_speed_0', faction: 'speed', cloth: 'l1SpeedCloth', target: 'speed', kind: 'yarn', label: '按 [E] 查看速切玩家布条', title: '速切玩家 · 可控切行提示', style: 'speed-style', bodyFn: (b) => `“想了解可控切行与非欧地形规律？对照罗盘朝${b}前往我们的临时报名点。”` },
+                '-5,3': { id: 'lm_speed_1', faction: 'speed', cloth: 'l1SpeedCloth', target: 'speed', kind: 'almond', label: '按 [E] 查看速切前哨布条', title: '速切玩家 · 报名点近在咫尺', style: 'speed-style', bodyFn: (b) => `“别在过道里对实体硬刚，学会用障碍和转角拉扯。继续朝${b}走就能见到我们的帐篷了。”` }
             };
             return table[key] || null;
         }
 
+        function getLandmarkSpec(cx, cz, sector) {
+            const key = `${cx},${cz}`;
+            const wx = cx * CHUNK_SIZE, wz = cz * CHUNK_SIZE;
+            if (state.l1FirstLmSpawned && key === state.l1FirstLmChunkKey) {
+                const bMeg = getBearingInfo(wx, wz, L1_BASES.meg.x, L1_BASES.meg.z);
+                const bBntg = getBearingInfo(wx, wz, L1_BASES.bntg.x, L1_BASES.bntg.z);
+                const bAriane = getBearingInfo(wx, wz, L1_BASES.ariane.x, L1_BASES.ariane.z);
+                return {
+                    id: 'lm_first_dynamic',
+                    journalId: 'lm_first_dynamic',
+                    faction: 'meg',
+                    cloth: 'l1MegCloth',
+                    kind: 'almond',
+                    label: '按 [E] 取下物资并阅读留下的纸条',
+                    title: 'M.E.G. 罗经点 · 留下的纸条',
+                    style: 'meg-style',
+                    body: `“你好，流浪者！恭喜你熬过最初那段无人的过道，能读到这段文字实属万幸。探险者总署为你奉上这瓶特别制作的密封杏仁水。\n\n请对照上方罗盘：\n· 前往 M.E.G. Alpha 基地：朝${bMeg}\n· 前往 B.N.T.G. 商人之家：朝${bBntg}\n· 前往阿丽亚娜希波克拉底-1：朝${bAriane}\n\n若取走了物资，请记得取下布料平铺在地上，好让巡逻队知道已有人获救。旁边铁门上方亮着绿色应急灯，那通往安全的小径。”`
+                };
+            }
+            const fixed = getFixedLandmarkDef(key);
+            if (fixed) {
+                const tb = L1_BASES[fixed.target];
+                const b = getBearingInfo(wx, wz, tb.x, tb.z);
+                return {
+                    id: fixed.id,
+                    journalId: fixed.id,
+                    faction: fixed.faction,
+                    cloth: fixed.cloth,
+                    kind: fixed.kind,
+                    label: fixed.label,
+                    title: fixed.title,
+                    style: fixed.style,
+                    body: fixed.bodyFn(b, wx, wz)
+                };
+            }
+            if (['aquila_spawn', 'aquila_lane', 'alpha_footprint', 'north_approach', 'l2_approach', 'l2exit', 'trader', 'hippocrates', 'nomad', 'speed', 'garden'].includes(sector)) return null;
+            const dist = Math.hypot(cx, cz);
+            if (dist >= 4 && dist <= 9 && (Math.abs(cx) + Math.abs(cz)) % 2 === 0 && hash2D(cx, cz, 51347) < 0.24) {
+                const pool = ['almond', 'ration', 'bandage', 'yarn', 'matches', 'scrap', 'disinfectant'];
+                const kind = pool[Math.floor(hash2D(cx, cz, 88213) * pool.length)];
+                if (sector === 'gilded') {
+                    const b = getBearingInfo(wx, wz, L1_BASES.bntg.x, L1_BASES.bntg.z);
+                    return { id: `lm_rand_${cx}_${cz}`, journalId: 'lm_rand_bntg', faction: 'bntg', cloth: 'l1BntgCloth', kind, label: '按 [E] 检查 B.N.T.G. 彩色布条', title: 'B.N.T.G. · 跃金段零散补给点', style: 'bntg-style', body: `“这是一处商队巡查时留下的补给布条。对照罗盘朝${b}即可抵达跃金段『商人之家』。取走物资后请把布条平放在地上。”` };
+                }
+                if (sector === 'gothic') {
+                    const b = getBearingInfo(wx, wz, L1_BASES.ariane.x, L1_BASES.ariane.z);
+                    return { id: `lm_rand_${cx}_${cz}`, journalId: 'lm_rand_ariane', faction: 'ariane', cloth: 'l1ArianeCloth', kind, label: '按 [E] 检查阿丽亚娜彩色布条', title: '阿丽亚娜集团 · 医疗巡逻记号', style: 'ariane-style', body: `“若你受伤或感到不适，请沿罗盘朝${b}寻找哥特段的『希波克拉底-1』医疗站。若拿走了挂着的物资，请把布料铺到地上。”` };
+                }
+                if (sector === 'fabled' || sector === 'ouroboros') {
+                    const isNomad = hash2D(cx, cz, 33191) < 0.5;
+                    const tk = isNomad ? 'nomad' : 'speed';
+                    const b = getBearingInfo(wx, wz, L1_BASES[tk].x, L1_BASES[tk].z);
+                    return isNomad
+                        ? { id: `lm_rand_${cx}_${cz}`, journalId: 'lm_rand_nomad', faction: 'nomad', cloth: 'l1NomadCloth', kind, label: '按 [E] 检查游牧部落布条', title: '游牧部落 · 临时路标', style: 'nomad-style', body: `“遇到闪烁事件别硬扛，找门上亮绿灯的小径躲避，并记得用家具或木板抵住门。朝${b}可寻我们的临时营地。”` }
+                        : { id: `lm_rand_${cx}_${cz}`, journalId: 'lm_rand_speed', faction: 'speed', cloth: 'l1SpeedCloth', kind, label: '按 [E] 检查速切玩家布条', title: '速切玩家 · 探索记号', style: 'speed-style', body: `“别被非欧走廊骗了，紧盯一个地标走不动就立刻换目标。朝${b}可以找到我们的临时报名点。”` };
+                }
+                const b = getBearingInfo(wx, wz, L1_BASES.meg.x, L1_BASES.meg.z);
+                return { id: `lm_rand_${cx}_${cz}`, journalId: 'lm_rand_meg', faction: 'meg', cloth: 'l1MegCloth', kind, label: '按 [E] 检查 M.E.G. 罗经点布条', title: 'M.E.G. 罗经点 · 野外记号', style: 'meg-style', body: `“你并不孤单，流浪者。对照罗盘朝${b}寻找 Alpha 基地西风区主入口，或者先靠小径与板条箱稳住状态。取走物资后请把布料放回地上。”` };
+            }
+            return null;
+        }
+
         function getL1ChunkType(cx, cz) {
             if (cx === 0 && cz === 0) return 'aquila_spawn';
-            if (cx === 0 && (cz === -1 || cz === -8 || cz === -9)) return 'aquila_lane';
+            if (cx === 0 && (cz === -8 || cz === -9)) return 'aquila_lane';
             if (Math.abs(cx) <= 2 && cz >= -13 && cz <= -10) return 'alpha_footprint';
             if (cx === 0 && cz === -14) return 'north_approach';
             if (cx === 0 && cz === -15) return 'l2_approach';
@@ -1802,6 +1830,14 @@
             sharedMats.l1NomadCloth = new THREE.MeshBasicMaterial({ map: makeSignTexture('游牧部落', '#33525c', '#98d2e2', '小径指引') });
             sharedMats.l1SpeedCloth = new THREE.MeshBasicMaterial({ map: makeSignTexture('速切玩家', '#0a0258', '#f8f8ff', '可控切行') });
             sharedMats.signLevel2 = new THREE.MeshBasicMaterial({ map: makeSignTexture('LEVEL 2', '#3d1c16', '#fca5a5', '废弃公共带') });
+            sharedMats.skinYellow = new THREE.MeshStandardMaterial({ color: 0xd2c87a, roughness: 0.78 });
+            sharedMats.skinEyeWhite = new THREE.MeshBasicMaterial({ color: 0xf8fafc, fog: false });
+            sharedMats.skinSocketDark = new THREE.MeshStandardMaterial({ color: 0x1b1910, roughness: 0.96 });
+            sharedMats.skinSucker = new THREE.MeshStandardMaterial({ color: 0xb6aa5f, roughness: 0.88 });
+            sharedMats.skinSeam = new THREE.MeshStandardMaterial({ color: 0xc2b778, roughness: 0.82, transparent: true, opacity: 0.45 });
+            sharedMats.bloodRed = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.9 });
+            sharedMats.bloodClear = new THREE.MeshStandardMaterial({ color: 0xdce7e3, roughness: 0.08, metalness: 0.28, transparent: true, opacity: 0.42, depthWrite: false });
+            sharedMats.l1Yarn = new THREE.MeshStandardMaterial({ color: 0xe6654e, roughness: 0.8 });
             sharedMats.l1Yarn = new THREE.MeshStandardMaterial({ color: 0xe6654e, roughness: 0.8 });
             sharedMats.l1WaterBottle = new THREE.MeshStandardMaterial({ color: 0x67b8e8, roughness: 0.25, metalness: 0.2 });
             sharedMats.l1BandageMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 });
@@ -1924,6 +1960,9 @@
             sharedGeos.pipeThick = new THREE.CylinderGeometry(0.22, 0.22, CHUNK_SIZE, 8);
             sharedGeos.yarnBall = new THREE.SphereGeometry(0.09, 8, 6);
             sharedGeos.bottle = new THREE.CylinderGeometry(0.08, 0.08, 0.26, 8);
+            sharedGeos.bloodDrop = new THREE.SphereGeometry(0.055, 6, 5);
+            sharedGeos.bloodPuddle = new THREE.CircleGeometry(0.36, 10);
+            sharedGeos.suckerBump = new THREE.SphereGeometry(0.028, 5, 4);
 
             const gothicPts = [
                 new THREE.Vector2(0.72, 0.0), new THREE.Vector2(0.68, 0.45),
@@ -1989,6 +2028,107 @@
                 const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.66, 6), new THREE.MeshStandardMaterial({ color: 0x222429 }));
                 leg.position.set(lx, 0.33, 0); g.add(leg);
             });
+            return g;
+        }
+
+        const HUMAN_PALETTES = [
+            [0x4c5a67, 0xd8c8a2],
+            [0x594a3f, 0x9ca3af],
+            [0x3d4f44, 0xc7d2be],
+            [0x614446, 0xd4c2b5],
+            [0x454a5c, 0xa8b5c8]
+        ];
+
+        const SKIN_MIMIC_LINES = [
+            '“Help... me... please...?”',
+            '“Au secours... quelqu\'un est là...?”',
+            '“朋友好啊……老样子……？”',
+            '“这里……好冷……快开开门……”',
+            '“救命……我……迷路了……”',
+            '“Don\'t run... wait... hello?”',
+            '“啊哈……全松垮了……”'
+        ];
+
+        const SKIN_DOOR_PLEAS = [
+            '门外传来发颤的求救声：“有人吗……快开开门……外面有东西……”',
+            '门外响起机械般的英文重复：“Help me... open the door... please...”',
+            '门外飘来语调生硬的低语：“Au secours... 你好呀……门开了……”'
+        ];
+
+        const WANDERER_QUIET_LINES = [
+            '“……别靠太近。你是谁？我不想多说话……”',
+            '“嗯。走开点，让我一个人待着。”',
+            '“……没什么好聊的。各走各的路吧。”'
+        ];
+
+        const WANDERER_CHAT_LINES = [
+            '“谢天谢地，是活人！刚才灯闪的时候我差点以为自己要交代在这里了。”',
+            '“你也是从那个发黄的地狱里逃出来的吗？这地方的非欧走廊真是让人发疯。”',
+            '“别随便信那些只顾着自言自语的家伙……我听说有个口诀：血液鲜红，他们仍在；血液透明，赶快逃开。”'
+        ];
+
+        function createSkinStealerDisguise(jacket, accent, digesting) {
+            const g = createNpcMesh(jacket, accent, false);
+            if (digesting) {
+                g.traverse(obj => {
+                    if (obj.isMesh && obj.geometry && obj.geometry.type === 'SphereGeometry') {
+                        obj.material.color.setHex(0xd6cc94);
+                        obj.material.roughness = 0.72;
+                    }
+                });
+            }
+            const seam = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.012, 5, 12), sharedMats.skinSeam);
+            seam.rotation.x = Math.PI / 2;
+            seam.position.y = 1.44;
+            g.add(seam);
+            return g;
+        }
+
+        function createSkinStealerTrueMesh() {
+            const g = new THREE.Group();
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.21, 1.04, 8), sharedMats.skinYellow);
+            torso.position.y = 1.32;
+            g.add(torso);
+            const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.22, 7), sharedMats.skinYellow);
+            neck.position.y = 1.92;
+            g.add(neck);
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), sharedMats.skinYellow);
+            head.scale.set(0.88, 1.18, 0.92);
+            head.position.set(0, 2.12, 0.02);
+            g.add(head);
+            [-0.075, 0.075].forEach(ex => {
+                const socket = new THREE.Mesh(new THREE.SphereGeometry(0.048, 7, 6), sharedMats.skinSocketDark);
+                socket.position.set(ex, 2.16, 0.16);
+                g.add(socket);
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 5), sharedMats.skinEyeWhite);
+                eye.position.set(ex, 2.16, 0.185);
+                g.add(eye);
+            });
+            [-0.27, 0.27].forEach(ax => {
+                const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.96, 6), sharedMats.skinYellow);
+                arm.position.set(ax, 1.24, 0.06);
+                arm.rotation.z = ax < 0 ? 0.14 : -0.14;
+                arm.rotation.x = -0.18;
+                g.add(arm);
+                for (let k = 0; k < 3; k++) {
+                    const bump = new THREE.Mesh(sharedGeos.suckerBump, sharedMats.skinSucker);
+                    bump.position.set(ax + (ax < 0 ? -0.04 : 0.04), 0.98 + k * 0.26, 0.09);
+                    g.add(bump);
+                }
+            });
+            [-0.11, 0.11].forEach(lx => {
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.062, 0.88, 6), sharedMats.skinYellow);
+                leg.position.set(lx, 0.44, 0);
+                g.add(leg);
+            });
+            for (let i = 0; i < 10; i++) {
+                const a = (i / 10) * Math.PI * 2;
+                const y = 0.95 + (i % 3) * 0.34;
+                const bump = new THREE.Mesh(sharedGeos.suckerBump, sharedMats.skinSucker);
+                bump.position.set(Math.cos(a) * 0.205, y, Math.sin(a) * 0.205);
+                g.add(bump);
+            }
+            g.visible = false;
             return g;
         }
 
@@ -2988,7 +3128,7 @@
             addNpcA('alpha_brief_2f', '调查指导 · 霍克', '探险署 · 会议室 A', 0, -28.6, F2, 0, 0xd8c35f, 0xfff5a6, () => {
                 const openH = () => openNoteModal('会议室 A · 外勤战术简报', '“想了解哪条生存守则？我们每批新干员都得先在这儿把风险啃透。”', 'meg-style', [
                     { label: '问问 12 大层与贸易路线', onClick: () => openNoteModal('霍克 · 跨层后勤网', '“Alpha 基地靠丝绸之路（L248）、早间公路、黑暗公路（绕开 L6/L7）以及蓝色通道收发物资。你去 3F 东翼贸易中转站就能看见路线板。”', 'meg-style', [{ label: '返回', onClick: openH }]) },
-                    { label: '问问 Level 1 常见实体反制', onClick: () => openNoteModal('霍克 · 实体对抗口诀', '“笑魇趋光——关手电 [F]；猎犬惧吼——直视并按 [H]；肢团听声——按 [C] 蹲伏慢行；窃皮者蠢笨——先按 [E] 试探对话！实体有时会追进小径，记得关门并抵住铁门。”', 'meg-style', [{ label: '返回', onClick: openH }]) }
+                    { label: '问问 Level 1 常见实体反制', onClick: () => openNoteModal('霍克 · 实体对抗口诀', '“笑魇趋光——关手电 [F]；猎犬惧吼——直视并按 [H]；肢团听声——按 [C] 蹲伏慢行。遇到落单人类别只凭话少判断，真正辨认窃皮者的只有血液——‘血液鲜红，他们仍在；血液透明，赶快逃开’！切勿激怒温顺游荡的窃皮者。实体有时会追进小径，记得关门并抵住铁门。”', 'meg-style', [{ label: '返回', onClick: openH }]) }
                 ]);
                 openH();
             });
@@ -3364,12 +3504,6 @@
                     addWall(px, pz, 1.15, 1.15, chH, 0, sharedMats.l1Wall);
                     addWall(px, pz, 1.2, 1.2, 0.45, 0.72, sharedMats.l1Hazard, false);
                 });
-                const startArrow = new THREE.Mesh(sharedGeos.plane, sharedMats.dirArrowMeg);
-                startArrow.rotation.order = 'XYZ';
-                startArrow.rotation.set(-Math.PI / 2, 0, 0);
-                startArrow.scale.set(2.1, 2.1, 1);
-                startArrow.position.set(0, 0.022, -4.6);
-                group.add(startArrow);
                 const debrisId = 'spawn_crowbar_debris';
                 if (!openedIds.has(debrisId)) {
                     const plank1 = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l1Plywood);
@@ -3388,8 +3522,10 @@
                     addWall(px, pz, 1.1, 1.1, chH, 0, sharedMats.l1Wall);
                     addWall(px, pz, 1.14, 1.14, 0.45, 0.7, sharedMats.l1Hazard, false);
                 });
-                const arrow = new THREE.Mesh(sharedGeos.plane, sharedMats.alphaFloorArrow);
-                arrow.rotation.x = -Math.PI / 2; arrow.scale.set(2.8, 2.8, 1); arrow.position.set(0, 0.02, 0); group.add(arrow);
+                if (cz === -9) {
+                    const arrow = new THREE.Mesh(sharedGeos.plane, sharedMats.alphaFloorArrow);
+                    arrow.rotation.x = -Math.PI / 2; arrow.scale.set(2.8, 2.8, 1); arrow.position.set(0, 0.02, 0); group.add(arrow);
+                }
                 if (cz === -8) {
                     addNpc('ale', 'Ale（罗经点巡逻队）', 'M.E.G. 巡逻引导', -2.2, -1.8, 0xd8c35f, 0xfff5a6, () => {
                         openNoteModal('M.E.G. 罗经点小队 · Ale', '“哇，你居然一路撑过来了！正前方【正北 0°】就是【M.E.G. Alpha 基地】西风区主入口，快进去洗个热水澡、去腥红区吃份 Tom 的汉堡吧。”', 'meg-style', [
@@ -3419,7 +3555,7 @@
                     addWall(px, pz, 1.1, 1.1, chH, 0, sharedMats.l1Wall);
                     addWall(px, pz, 1.14, 1.14, 0.42, 0.7, sharedMats.l1Hazard, false);
                 });
-                if (prng() < 0.7) addCrate((prng() - 0.5) * 8, (prng() - 0.5) * 8, prng());
+                if (prng() < 0.75) addCrate((prng() - 0.5) * 8, (prng() - 0.5) * 8, prng());
             } else if (sector === 'gilded') {
                 [[-5.2, -5.2], [5.2, -5.2], [-5.2, 5.2], [5.2, 5.2]].forEach(([px, pz]) => {
                     if (isInsideAlphaPad(ox + px, oz + pz)) return;
@@ -3433,7 +3569,7 @@
                     col.position.set(px, 0, pz); group.add(col);
                     walls.push({ minX: ox + px - 0.65, maxX: ox + px + 0.65, minZ: oz + pz - 0.65, maxZ: oz + pz + 0.65 });
                 });
-                if (prng() < 0.55) addCrate(0, -1.2, 0.3);
+                if (prng() < 0.62) addCrate(0, -1.2, 0.3);
             } else if (sector === 'ouroboros') {
                 [[-4, -2], [4, 2]].forEach(([cx0, cz0]) => {
                     if (isInsideAlphaPad(ox + cx0, oz + cz0)) return;
@@ -3529,44 +3665,7 @@
                 sign.scale.set(2.4, 0.9, 1); sign.position.set(0, 2.7, -6.9); group.add(sign);
             }
 
-            const landmark = getLandmarkSpec(cx, cz);
-            if (landmark) {
-                const taken = openedIds.has(landmark.id);
-                const lmX = (cx === 0 ? -2.2 : 0), lmZ = (cx === 0 ? -2.0 : -1.5);
-                const clothMesh = addCloth(lmX, lmZ, sharedMats[landmark.cloth], 0);
-                if (taken) {
-                    clothMesh.rotation.set(-Math.PI / 2, 0, 0.35);
-                    clothMesh.position.set(lmX, 0.025, lmZ + 0.5);
-                }
-                let itemMesh = null;
-                if (!taken) {
-                    const pm = landmark.kind === 'almond' ? sharedMats.l1WaterBottle
-                        : (landmark.kind === 'ration' ? sharedMats.l1RationCan
-                        : (landmark.kind === 'bandage' ? sharedMats.l1BandageMat
-                        : (landmark.kind === 'disinfectant' ? sharedMats.l1Disinfect
-                        : (landmark.kind === 'matches' ? sharedMats.l1MatchBox
-                        : (landmark.kind === 'yarn' ? sharedMats.l1Yarn : sharedMats.l1Steel)))));
-                    itemMesh = new THREE.Mesh(landmark.kind === 'yarn' ? sharedGeos.yarnBall : sharedGeos.bottle, pm);
-                    itemMesh.position.set(lmX, 0.22, lmZ + 0.48); group.add(itemMesh);
-                }
-                landmarks.push({
-                    spec: landmark,
-                    clothMesh,
-                    itemMesh,
-                    taken,
-                    pos: new THREE.Vector3(ox + lmX, 0.8, oz + lmZ)
-                });
-                if (landmark.arrowMat && sharedMats[landmark.arrowMat]) {
-                    const da = new THREE.Mesh(sharedGeos.plane, sharedMats[landmark.arrowMat]);
-                    da.rotation.order = 'XYZ';
-                    da.rotation.set(-Math.PI / 2, 0, Math.atan2(-(landmark.nextDx || 0), -(landmark.nextDz || -1)));
-                    da.scale.set(1.85, 1.85, 1);
-                    da.position.set(lmX + 1.55, 0.024, lmZ + 0.55);
-                    group.add(da);
-                }
-            }
-
-            const forcePathsDoor = (cx === 0 && cz === -1);
+            const forcePathsDoor = (state.l1FirstLmSpawned && key === state.l1FirstLmChunkKey);
             const hasPathsEntry = (forcePathsDoor || ((sector === 'aquila' || sector === 'gilded' || sector === 'gothic' || sector === 'ouroboros') && prng() < 0.42))
                 && !isInsideAlphaPad(ox + 6.0, oz - 8.2);
             if (hasPathsEntry) {
@@ -3596,6 +3695,71 @@
                     seedKey: `${cx}_${cz}`,
                     pos: new THREE.Vector3(ox + dx, 1.15, oz + dz + 0.65),
                     wallRef: dFrame
+                });
+            }
+
+            const landmark = getLandmarkSpec(cx, cz, sector);
+            if (landmark) {
+                const taken = openedIds.has(landmark.id);
+                let lmX = 0, lmZ = -2.2, lmRotY = 0, dropX = 0, dropZ = -1.65, itemX = 0, itemZ = -1.72, lightX = 0, lightZ = -1.6, useRods = true;
+                if (hasPathsEntry) {
+                    lmX = 3.95; lmZ = -8.18; lmRotY = 0;
+                    dropX = 3.95; dropZ = -7.62;
+                    itemX = 3.95; itemZ = -7.7;
+                    lightX = 3.95; lightZ = -7.55;
+                } else if (sector === 'fabled') {
+                    lmX = -4.34; lmZ = 0; lmRotY = Math.PI / 2;
+                    dropX = -3.72; dropZ = 0;
+                    itemX = -3.82; itemZ = 0;
+                    lightX = -3.75; lightZ = 0;
+                    useRods = false;
+                } else if (sector === 'ouroboros') {
+                    lmX = 1.8; lmZ = -2.6; dropX = 1.8; dropZ = -2.05; itemX = 1.8; itemZ = -2.12; lightX = 1.8; lightZ = -2.0;
+                } else if (sector === 'gothic') {
+                    lmX = 0; lmZ = -2.8; dropX = 0; dropZ = -2.25; itemX = 0; itemZ = -2.32; lightX = 0; lightZ = -2.2;
+                }
+                const clothMesh = addCloth(lmX, lmZ, sharedMats[landmark.cloth], lmRotY);
+                const glowCol = FACTION_GLOW[landmark.faction] || 0xfff3a1;
+                const glowMat = new THREE.MeshBasicMaterial({ color: glowCol, fog: false });
+                if (useRods) {
+                    const topBar = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l1Steel);
+                    topBar.scale.set(1.62, 0.06, 0.08); topBar.position.set(lmX, 3.01, lmZ); group.add(topBar);
+                    [-0.64, 0.64].forEach(rx => {
+                        const rod = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l1Steel);
+                        rod.scale.set(0.05, chH - 3.01, 0.05); rod.position.set(lmX + rx, 3.01 + (chH - 3.01) / 2, lmZ); group.add(rod);
+                    });
+                    const neonBar = new THREE.Mesh(sharedGeos.unitBox, glowMat);
+                    neonBar.scale.set(1.2, 0.09, 0.1); neonBar.position.set(lmX, 3.16, lmZ + 0.06); group.add(neonBar);
+                } else {
+                    const neonBar = new THREE.Mesh(sharedGeos.unitBox, glowMat);
+                    neonBar.scale.set(0.1, 0.09, 1.2); neonBar.position.set(lmX + 0.05, 3.08, lmZ); group.add(neonBar);
+                }
+                const lmLight = new THREE.PointLight(glowCol, 0.72, 8.8);
+                lmLight.position.set(lightX, 2.85, lightZ); group.add(lmLight);
+                if (taken) {
+                    clothMesh.rotation.set(-Math.PI / 2, 0, lmRotY);
+                    clothMesh.position.set(dropX, 0.025, dropZ);
+                }
+                let itemMesh = null;
+                if (!taken) {
+                    const pm = landmark.kind === 'almond' ? sharedMats.l1WaterBottle
+                        : (landmark.kind === 'ration' ? sharedMats.l1RationCan
+                        : (landmark.kind === 'bandage' ? sharedMats.l1BandageMat
+                        : (landmark.kind === 'disinfectant' ? sharedMats.l1Disinfect
+                        : (landmark.kind === 'matches' ? sharedMats.l1MatchBox
+                        : (landmark.kind === 'yarn' ? sharedMats.l1Yarn : sharedMats.l1Steel)))));
+                    itemMesh = new THREE.Mesh(landmark.kind === 'yarn' ? sharedGeos.yarnBall : sharedGeos.bottle, pm);
+                    itemMesh.position.set(itemX, 0.22, itemZ); group.add(itemMesh);
+                }
+                landmarks.push({
+                    spec: landmark,
+                    clothMesh,
+                    itemMesh,
+                    taken,
+                    dropX,
+                    dropZ,
+                    dropRotY: lmRotY,
+                    pos: new THREE.Vector3(ox + lmX, 0.8, oz + lmZ)
                 });
             }
 
@@ -3686,6 +3850,15 @@
         function spawnEntity(kind, wx, wz) {
             const g = new THREE.Group();
             let startY = 0;
+            let disguiseGroup = null;
+            let trueGroup = null;
+            let bloodType = 'red';
+            let phase = 'hostile';
+            let digesting = false;
+            let quiet = false;
+            let hurt = false;
+            let hp = kind === 'hound' ? 40 : (kind === 'arm' ? 30 : 60);
+
             if (kind === 'smiler') {
                 const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff })); eyeL.position.set(-0.14, 1.5, 0.2);
                 const eyeR = eyeL.clone(); eyeR.position.x = 0.14;
@@ -3700,23 +3873,220 @@
                 const core = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 0), new THREE.MeshStandardMaterial({ color: 0x8f7062 })); core.position.y = 0.85;
                 g.add(core);
             } else if (kind === 'skinstealer') {
-                g.add(createNpcMesh(0x4c5a67, 0xd8c8a2, false));
+                const pal = HUMAN_PALETTES[Math.floor(Math.random() * HUMAN_PALETTES.length)];
+                phase = Math.random() < 0.42 ? 'docile' : 'hungry';
+                digesting = (phase === 'docile' && Math.random() < 0.65);
+                disguiseGroup = createSkinStealerDisguise(pal[0], pal[1], digesting);
+                trueGroup = createSkinStealerTrueMesh();
+                g.add(disguiseGroup, trueGroup);
+                bloodType = 'clear';
+                hp = 80;
+            } else if (kind === 'wanderer') {
+                const pal = HUMAN_PALETTES[Math.floor(Math.random() * HUMAN_PALETTES.length)];
+                g.add(createNpcMesh(pal[0], pal[1], false));
+                phase = 'docile';
+                bloodType = 'red';
+                quiet = Math.random() < 0.34;
+                hurt = Math.random() < 0.45;
+                hp = 50;
             } else if (kind === 'wretch') {
                 g.add(createNpcMesh(0x521d1a, 0x260908, true));
             } else if (kind === 'arm') {
                 startY = 2.6;
                 const a1 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.6, 6), new THREE.MeshStandardMaterial({ color: 0xc2b0a0 }));
                 a1.position.y = 0.3; g.add(a1);
+            } else if (it.type === 'human_talk') {
+                openHumanEncounterModal(it.entity);
             } else {
                 g.add(createNpcMesh(0x2d2e33, 0x111114, true));
             }
             g.position.set(wx, startY, wz); scene.add(g);
-            return { kind, mesh: g, pos: new THREE.Vector3(wx, startY, wz), hp: kind === 'hound' ? 40 : (kind === 'arm' ? 30 : 60), stun: 0, warned: false, exposed: false, inPaths: false, breachTimer: 0, breachWarned: false, blockedTimer: 0, blockWarned: false };
+            return {
+                kind, mesh: g, pos: new THREE.Vector3(wx, startY, wz),
+                hp, maxHp: hp, stun: 0, warned: false, exposed: false,
+                disguiseGroup, trueGroup, bloodType, phase, digesting, quiet, hurt,
+                talkCount: 0, traded: false, inPaths: false,
+                wanderAngle: Math.random() * Math.PI * 2, wanderTimer: 2 + Math.random() * 4,
+                lureCooldown: 3 + Math.random() * 4, closeFollowTimer: 0,
+                woundOpenTimer: 0, digestTimer: 55 + Math.random() * 45,
+                fleeTimer: 0, fleeDropTimer: 0, doorMimicTimer: 0.6, doorMimicIdx: 0,
+                breachTimer: 0, breachWarned: false, blockedTimer: 0, blockWarned: false
+            };
         }
 
         function clearEntities() {
             for (const e of l1Entities) scene.remove(e.mesh);
             l1Entities.length = 0;
+            for (const b of bloodEffects) scene.remove(b.mesh);
+            bloodEffects.length = 0;
+        }
+
+        function recordEntity10Journal() {
+            addJournal(
+                'entity_10_skinstealer',
+                'Entity 10 · “窃皮者”观察档案',
+                '身材高大、皮肤淡黄、眼窝深陷呈纯白色、体表遍布章鱼吸盘状凸起的大型类人实体。它们能吸附人皮伪装并治愈伤口，在约24小时消化期后进入温顺游荡状态。\n\n窃皮者只会复读听过的多语种片段，无法真正交流；辨认的唯一可靠方式是观察血液：“血液鲜红，他们仍在。血液透明，赶快逃开。”\n切勿激怒处于温顺游荡状态的个体。'
+            );
+        }
+
+        function spawnBloodEffect(origin, bloodType) {
+            const mat = bloodType === 'clear' ? sharedMats.bloodClear : sharedMats.bloodRed;
+            const puddle = new THREE.Mesh(sharedGeos.bloodPuddle, mat);
+            puddle.rotation.x = -Math.PI / 2;
+            puddle.position.set(origin.x + (Math.random() - 0.5) * 0.28, 0.025, origin.z + (Math.random() - 0.5) * 0.28);
+            puddle.scale.setScalar(0.85 + Math.random() * 0.55);
+            scene.add(puddle);
+            bloodEffects.push({ mesh: puddle, vel: null, life: 14, isPuddle: true });
+            for (let i = 0; i < 6; i++) {
+                const drop = new THREE.Mesh(sharedGeos.bloodDrop, mat);
+                drop.position.set(origin.x, 1.15 + Math.random() * 0.35, origin.z);
+                const vel = new THREE.Vector3((Math.random() - 0.5) * 2.8, 1.2 + Math.random() * 1.6, (Math.random() - 0.5) * 2.8);
+                scene.add(drop);
+                bloodEffects.push({ mesh: drop, vel, life: 0.9 + Math.random() * 0.35, isPuddle: false });
+            }
+            while (bloodEffects.length > 36) {
+                const old = bloodEffects.shift();
+                scene.remove(old.mesh);
+            }
+        }
+
+        function updateBloodEffects(dt) {
+            if (!bloodEffects.length || state.modalOpen || state.transitioning) return;
+            for (let i = bloodEffects.length - 1; i >= 0; i--) {
+                const b = bloodEffects[i];
+                b.life -= dt;
+                if (b.life <= 0) {
+                    scene.remove(b.mesh);
+                    bloodEffects.splice(i, 1);
+                    continue;
+                }
+                if (!b.isPuddle && b.vel) {
+                    b.vel.y -= 9.8 * dt;
+                    b.mesh.position.addScaledVector(b.vel, dt);
+                    if (b.mesh.position.y < 0.03) {
+                        b.mesh.position.y = 0.03;
+                        b.vel.multiplyScalar(0.2);
+                    }
+                }
+            }
+        }
+
+        function exposeSkinStealer(e) {
+            if (!e || e.kind !== 'skinstealer') return;
+            e.phase = 'hostile';
+            if (e.exposed) return;
+            e.exposed = true;
+            if (e.disguiseGroup) e.disguiseGroup.visible = false;
+            if (e.trueGroup) e.trueGroup.visible = true;
+            recordEntity10Journal();
+            playHitSound();
+        }
+
+        function openHumanEncounterModal(e) {
+            e.talkCount++;
+            const nearestKey = player.pos.distanceTo(new THREE.Vector3(L1_BASES.meg.x, 0, L1_BASES.meg.z)) < player.pos.distanceTo(new THREE.Vector3(L1_BASES.bntg.x, 0, L1_BASES.bntg.z)) ? 'meg' : 'bntg';
+            const nearestBase = L1_BASES[nearestKey];
+            const bearing = getBearingInfo(player.pos.x, player.pos.z, nearestBase.x, nearestBase.z);
+
+            const isEcho = (e.kind === 'skinstealer' && state.timeAlive - state.lastShoutAt < 18);
+            const firstText = e.kind === 'skinstealer'
+                ? (isEcho ? '对方的嘴唇机械地动了动，竟用走了调的嗓音重复了一遍你刚才威慑时的吼声。' : SKIN_MIMIC_LINES[Math.floor(Math.random() * SKIN_MIMIC_LINES.length)])
+                : (e.quiet ? WANDERER_QUIET_LINES[Math.floor(Math.random() * WANDERER_QUIET_LINES.length)] : WANDERER_CHAT_LINES[Math.floor(Math.random() * WANDERER_CHAT_LINES.length)]);
+
+            const buildActions = () => {
+                const acts = [
+                    {
+                        label: '继续交谈 / 询问附近聚居地方向',
+                        cls: 'primary',
+                        onClick: () => {
+                            e.talkCount++;
+                            if (e.kind === 'skinstealer') {
+                                const reply = SKIN_MIMIC_LINES[Math.floor(Math.random() * SKIN_MIMIC_LINES.length)];
+                                if (e.phase === 'docile' && e.talkCount >= 4) {
+                                    exposeSkinStealer(e);
+                                    closeAllModals();
+                                    showToast('你反复搭话激怒了原本温顺的窃皮者！快拉开距离！', 3200);
+                                    return;
+                                }
+                                openNoteModal('落单的“流浪者”', `${reply}\n\n它似乎完全没有听懂你的问题，只是生硬地重复着记忆里的碎片句子。`, '', buildActions());
+                            } else if (e.quiet) {
+                                openNoteModal('警惕的流浪者', `对方盯着你警惕地往后缩了半步。\n“……${nearestBase.name}？大概在${bearing}吧。别问了，快走。”`, '', buildActions());
+                            } else {
+                                openNoteModal('落单的流浪者', `“想找基地的话，对照罗盘朝${bearing}走就能接近【${nearestBase.name}】！路上要是看见灯光发闪，赶紧关手电往亮绿色应急灯的小径躲。”`, 'paper-style', buildActions());
+                            }
+                        }
+                    },
+                    {
+                        label: '仔细观察对方皮肤与伤口',
+                        onClick: () => {
+                            if (e.kind === 'skinstealer') {
+                                recordEntity10Journal();
+                                const digNote = e.digesting ? '\n它露出的皮肤苍白得几乎半透明，隐约透出底下病态的淡黄色组织。' : '';
+                                const moodNote = e.phase === 'docile' ? '\n它此刻神情呆滞、毫无敌意，似乎并不急着攻击——最好慢慢退开。' : '\n它的呼吸骤然沉重起来，视线死死锁定了你的喉咙！';
+                                openNoteModal('细节观察 · 异常迹象', `你借着光线瞥见对方袖口与颈侧的皮肤边缘略微发硬，一处本该结痂的擦伤竟在数秒内自行蠕动愈合，缝隙里渗出了一滴完全半透明的淡色液体。${digNote}${moodNote}\n\n“血液鲜红，他们仍在。血液透明，赶快逃开。”`, 'grave-style', [
+                                    { label: '保持冷静，缓慢后退离开', cls: 'success', onClick: () => { closeAllModals(); showToast('你压住呼吸，不动声色地慢慢退开了。', 2200); } },
+                                    { label: '大声质问！', cls: 'danger', onClick: () => { exposeSkinStealer(e); closeAllModals(); showToast('伪装撕裂！淡黄色皮肤、深陷的白眼与吸盘凸起暴露在了眼前！', 3400); } }
+                                ]);
+                            } else {
+                                const wNote = e.hurt
+                                    ? '对方手肘处的擦伤结着干涸的暗红色血痂，指缝里还能看到鲜红的血丝。'
+                                    : '对方嘴唇干裂，指节处带着几道细小的鲜红擦口，呼吸真实而急促。';
+                                openNoteModal('细节观察 · 确认人类', `${wNote}\n\n看起来是一个和你一样挣扎求生的普通流浪者。`, 'paper-style', buildActions());
+                            }
+                        }
+                    }
+                ];
+                if (e.kind === 'wanderer' && !e.traded) {
+                    if (inv.scrap >= 1) {
+                        acts.push({
+                            label: '友善交换：1 废品零件 → 绷带 ×1',
+                            cls: 'success',
+                            onClick: () => {
+                                inv.scrap--; inv.bandage++; e.traded = true;
+                                state.sanity = Math.min(100, state.sanity + 6);
+                                playPickupSound(); updateHUD(true);
+                                showToast('对方松了口气，把一卷医用绷带递给了你。（理智 +6）', 2400);
+                                closeAllModals();
+                            }
+                        });
+                    } else if (inv.yarn >= 1) {
+                        acts.push({
+                            label: '友善交换：1 线团 → 火柴 ×1',
+                            cls: 'success',
+                            onClick: () => {
+                                inv.yarn--; inv.matches++; e.traded = true;
+                                state.sanity = Math.min(100, state.sanity + 6);
+                                playPickupSound(); updateHUD(true);
+                                showToast('对方道了声谢，与你交换了一盒火柴。（理智 +6）', 2400);
+                                closeAllModals();
+                            }
+                        });
+                    }
+                }
+                acts.push({
+                    label: '大声质问 / 挥手驱赶',
+                    cls: 'danger',
+                    onClick: () => {
+                        if (e.kind === 'skinstealer') {
+                            exposeSkinStealer(e);
+                            closeAllModals();
+                            showToast('你的质问彻底激怒了它！人皮骤然撕裂，露出了 Entity 10 的真面目！', 3400);
+                        } else {
+                            e.phase = 'flee';
+                            e.fleeTimer = 14;
+                            closeAllModals();
+                            showToast('“别喊了！声音会引来那些东西！”对方惊慌地转身跑开了。', 2600);
+                        }
+                    }
+                });
+                acts.push({
+                    label: '保持冷静，缓慢离开',
+                    onClick: () => { closeAllModals(); }
+                });
+                return acts;
+            };
+
+            openNoteModal('落单的“流浪者”', firstText, '', buildActions());
         }
 
         function getPathsEdge(cells, gx, gz, nx, nz) {
@@ -3995,22 +4365,29 @@
 
                 currentLevel = targetLvl;
                 state.levelTime = 0;
+                state.lastShoutAt = -99;
+                state.l1DistWalked = 0;
+                state.l1FirstLmSpawned = false;
+                state.l1FirstLmChunkKey = null;
+                state.l1FirstLmFound = false;
+                state.l1FlickersSurvived = 0;
                 state.inManilaInterior = false;
                 state.inAgony = false;
                 state.inTunnel = false;
                 state.inPaths = false;
                 state.inSafeBase = false;
                 state.inAlphaBase = false;
-                state.agonyExposure = 0;
+                state.agonyExposure = 0; state.agonyProximity = 0; state.manilaProximity = 0;
+                state.carpetLookTimer = 0; state.leafScreamCooldown = 0; state.lastEvpTime = 0; state.evpIndex = 0;
                 state.agonyProximity = 0;
                 state.manilaProximity = 0;
                 state.noiseSurgeActive = false;
                 state.flickerPhase = 'lit';
                 state.flickerTimer = 50;
+                state.flickerWarnTimer = 0;
                 state.warpCooldown = 2.0;
-                state.nonEuclidDrift = 0;
-                state.nonEuclidStride = 1.0;
-
+                document.getElementById('flicker-alert').style.display = 'none';
+                if (sharedMats.l1LampTube) sharedMats.l1LampTube.color.setHex(0xe2e8ec);
                 player.pos.set(0, 0, 0);
                 player.vel.set(0, 0, 0);
                 player.targetYaw = 0; player.currentYaw = 0;
@@ -4026,9 +4403,9 @@
                 if (currentLevel === 1) {
                     alphaBaseData = buildAlphaBase();
                     if (!journal.some(j => j.id === 'welcome_l1')) {
-                        addJournal('welcome_l1', '抵达 Level 1 · 宜居地带', '荒芜的混凝土停车廊延伸至远方，这里受非欧几何影响，请依赖顶部罗盘与沿途彩色布料指引寻找罗经点、商人之家与希波克拉底-1。碎木板下或许有有用的工具。');
+                        addJournal('welcome_l1', '抵达 Level 1 · 宜居地带', '刺耳的嗡鸣终于散去，取而代之的是干燥冰冷的水泥地与远处管道的闷响。这里受非欧几何影响，请依赖顶部罗盘与周围参照物确认方向，先在碎木板与板条箱间寻找工具与补给，留意门上泛绿光的应急灯。');
                     }
-                    setTimeout(() => showToast('你切入了 Level 1 的荒芜停车廊。对照顶部罗盘向【正北 0°】寻找黄色布料罗经点，也可翻找周围板条箱与碎木板堆。', 4200), 500);
+                    setTimeout(() => showToast('你跌入了冰冷空旷的混凝土停车廊。四周暂时看不见人影，先搜寻工具与板条箱，留意头顶灯光与绿色应急灯。', 4200), 500);
                 }
                 updateChunks(0);
                 updateHUD(true);
@@ -4123,8 +4500,41 @@
                 if (d < bestD) { bestD = d; best = e; }
             }
             if (best) {
-                best.hp -= dmg; best.stun = 1.6;
+                best.hp -= dmg; best.stun = 0.9;
                 playHitSound();
+                if (best.kind === 'wanderer') {
+                    spawnBloodEffect(best.pos, 'red');
+                    best.hurt = true;
+                    best.phase = 'flee';
+                    best.fleeTimer = 18;
+                    state.sanity = Math.max(0, state.sanity - 12);
+                    if (best.hp <= 0) {
+                        scene.remove(best.mesh);
+                        l1Entities.splice(l1Entities.indexOf(best), 1);
+                        state.sanity = Math.max(0, state.sanity - 15);
+                        showToast('鲜血染红了水泥地……你重伤了一名真正的人类，他捂着伤口逃入了雾气。（理智 -27）', 3200);
+                    } else {
+                        showToast('鲜红色的血溅了出来——“血液鲜红，他们仍在！”你伤到了真人类，对方惊恐逃开了！（理智 -12）', 3200);
+                    }
+                    updateHUD(true);
+                    return;
+                }
+                if (best.kind === 'skinstealer') {
+                    const wasDocile = (best.phase === 'docile');
+                    spawnBloodEffect(best.pos, 'clear');
+                    best.woundOpenTimer = 6.0;
+                    exposeSkinStealer(best);
+                    if (best.hp <= 0) {
+                        scene.remove(best.mesh);
+                        l1Entities.splice(l1Entities.indexOf(best), 1);
+                        state.entitiesRepelled++;
+                        showToast('半透明的液体洒落一地——你击退了伪装的窃皮者！', 2400);
+                    } else {
+                        showToast(wasDocile ? '液体完全半透明！你激怒了原本温顺游荡的窃皮者，伤口正在快速愈合！' : '渗出的血液竟完全半透明！它撕下伪装，伤口肉眼可见地开始愈合！', 3000);
+                    }
+                    return;
+                }
+                best.stun = 1.6;
                 if (best.hp <= 0) {
                     scene.remove(best.mesh);
                     l1Entities.splice(l1Entities.indexOf(best), 1);
@@ -4929,6 +5339,7 @@
 
             const stepDist = Math.hypot(player.pos.x - oldX, player.pos.z - oldZ);
             state.distanceWalked += stepDist;
+            if (currentLevel === 1 && !state.inPaths && !state.inAlphaBase) state.l1DistWalked += stepDist;
             state.timeAlive += dt;
             state.levelTime += dt;
             state.hitCooldown = Math.max(0, state.hitCooldown - dt);
@@ -4950,7 +5361,7 @@
             if (state.hydration <= 0) state.hp = Math.max(0, state.hp - dt * 2.2);
 
             const roleSanMod = inv.megRole === 'research' ? 0.5 : 1.0;
-            if (state.inSafeBase || state.inManilaInterior || (state.inPaths && l1Entities.length === 0)) state.sanity = Math.min(100, state.sanity + dt * 3.2);
+            if (state.inSafeBase || state.inManilaInterior || (state.inPaths && l1Entities.length === 0)) state.sanity = Math.min(100, state.sanity + dt * 4);
             else if (currentLevel === 0) state.sanity = Math.max(0, state.sanity - dt * 0.25 * roleSanMod);
             else if (state.flickerPhase === 'dark') state.sanity = Math.max(0, state.sanity - dt * 1.1 * roleSanMod);
             if (state.hp <= 0) triggerEnding('dead');
@@ -4984,6 +5395,39 @@
             }
         }
 
+        function updateFlickerSystem(dt) {
+            const alertEl = document.getElementById('flicker-alert');
+            if (currentLevel !== 1) {
+                alertEl.style.display = 'none';
+                return;
+            }
+            state.flickerTimer -= dt;
+            if (state.flickerPhase === 'lit' && state.flickerTimer <= 0) {
+                state.flickerPhase = 'warn';
+                state.flickerWarnTimer = 3.5;
+                if (!state.inAlphaBase) showToast('头顶灯管开始剧烈闪烁——「闪烁事件」即将降临！', 3000);
+            } else if (state.flickerPhase === 'warn') {
+                state.flickerWarnTimer -= dt;
+                if (state.flickerWarnTimer <= 0) {
+                    state.flickerPhase = 'dark';
+                    state.flickerTimer = 15 + Math.random() * 6;
+                }
+            } else if (state.flickerPhase === 'dark' && state.flickerTimer <= 0) {
+                state.flickerPhase = 'lit';
+                state.flickerTimer = 46 + Math.random() * 24;
+                state.l1FlickersSurvived++;
+                if (!state.inAlphaBase) showToast('照明恢复，走廊暂时回归平静。', 2200);
+            }
+            if (state.flickerPhase === 'dark' && !state.inSafeBase) {
+                alertEl.style.display = 'block';
+                alertEl.textContent = state.inPaths
+                    ? '闪烁事件进行中 · 暂避「小径」内，保持安静等待照明恢复'
+                    : '闪烁事件 · 立即关灯并前往绿色应急灯「小径」';
+            } else {
+                alertEl.style.display = 'none';
+            }
+        }
+
         function updateEventsAndInteract(dt, elapsed) {
             if (state.gameOver || state.modalOpen || state.transitioning) return;
 
@@ -4992,6 +5436,7 @@
             if (state.leafScreamCooldown > 0) state.leafScreamCooldown -= dt;
 
             if (state.inPaths && activePathsData) {
+                updateFlickerSystem(dt);
                 const pgx = THREE.MathUtils.clamp(Math.round((player.pos.x - PATHS_OFFSET_X) / PATHS_CELL) + 3, 0, PATHS_GRID - 1);
                 const pgz = THREE.MathUtils.clamp(Math.round((player.pos.z - PATHS_OFFSET_Z) / PATHS_CELL) + 3, 0, PATHS_GRID - 1);
                 const pCell = activePathsData.cells[pgx][pgz];
@@ -5037,6 +5482,7 @@
                     }
                 }
                 updateEntities(dt, elapsed);
+
                 const pill = document.getElementById('interact-pill');
                 const crosshair = document.getElementById('crosshair');
                 const mInteract = document.getElementById('m-btn-interact');
@@ -5046,7 +5492,6 @@
                 } else {
                     pill.style.display = 'none'; crosshair.classList.remove('active'); mInteract.classList.remove('active');
                 }
-                return;
             }
 
             const pcx = Math.round(player.pos.x / CHUNK_SIZE), pcz = Math.round(player.pos.z / CHUNK_SIZE);
@@ -5057,6 +5502,38 @@
                 state.exitSpawned = true; state.exitChunkKey = `${ecx},${ecz}`;
                 if (activeChunks.has(state.exitChunkKey)) { unloadChunk(state.exitChunkKey); activeChunks.set(state.exitChunkKey, buildL0Chunk(ecx, ecz)); }
                 showToast('远处的墙壁似乎正在发出异样的闪烁……', 3600);
+            }
+
+            if (currentLevel === 1 && !state.inPaths && !state.inAlphaBase && !state.inSafeBase && !state.l1FirstLmSpawned && !state.l1FirstLmFound) {
+                if (state.l1DistWalked >= 90 || state.hydration <= 60 || state.l1FlickersSurvived >= 1) {
+                    const fx = Math.round(-Math.sin(player.currentYaw));
+                    const fz = Math.round(-Math.cos(player.currentYaw));
+                    const bx = (fx === 0 && fz === 0) ? 0 : fx;
+                    const bz = (fx === 0 && fz === 0) ? -1 : fz;
+                    const candidates = [
+                        [pcx + bx * 2, pcz + bz * 2],
+                        [pcx + bx * 2 + 1, pcz + bz * 2],
+                        [pcx + bx * 2 - 1, pcz + bz * 2],
+                        [pcx + bx * 2, pcz + bz * 2 + 1],
+                        [pcx + bx * 2, pcz + bz * 2 - 1],
+                        [pcx, pcz - 2], [pcx + 2, pcz], [pcx - 2, pcz], [pcx, pcz + 2]
+                    ];
+                    for (const [tx, tz] of candidates) {
+                        const tKey = `${tx},${tz}`;
+                        const tSec = getL1ChunkType(tx, tz);
+                        if (['aquila_spawn', 'alpha_footprint', 'trader', 'hippocrates', 'nomad', 'speed', 'l2exit', 'garden'].includes(tSec)) continue;
+                        if (isInsideAlphaPad(tx * CHUNK_SIZE, tz * CHUNK_SIZE)) continue;
+                        if (getFixedLandmarkDef(tKey)) continue;
+                        state.l1FirstLmSpawned = true;
+                        state.l1FirstLmChunkKey = tKey;
+                        if (activeChunks.has(tKey)) {
+                            unloadChunk(tKey);
+                            activeChunks.set(tKey, buildL1Chunk(tx, tz));
+                        }
+                        if (state.hydration <= 60) showToast('干渴压迫着感官……再往前找找，留意墙面与门边鲜亮的颜色。', 3200);
+                        break;
+                    }
+                }
             }
 
             const centerCh = activeChunks.get(`${pcx},${pcz}`);
@@ -5181,22 +5658,7 @@
                 if (state.floraMutation >= 100) triggerEnding('flora');
             } else if (state.inSafeBase) state.floraMutation = Math.max(0, state.floraMutation - dt * 1.4);
 
-            if (currentLevel === 1) {
-                state.flickerTimer -= dt;
-                if (state.flickerPhase === 'lit' && state.flickerTimer <= 0) {
-                    state.flickerPhase = 'warn'; state.flickerWarnTimer = 3.5;
-                    showToast('头顶灯管开始剧烈闪烁——「闪烁事件」即将降临！', 3000);
-                } else if (state.flickerPhase === 'warn') {
-                    state.flickerWarnTimer -= dt;
-                    if (state.flickerWarnTimer <= 0) { state.flickerPhase = 'dark'; state.flickerTimer = 15 + Math.random() * 6; }
-                } else if (state.flickerPhase === 'dark' && state.flickerTimer <= 0) {
-                    state.flickerPhase = 'lit'; state.flickerTimer = 46 + Math.random() * 24;
-                    showToast('照明恢复，走廊暂时回归平静。', 2200);
-                }
-                document.getElementById('flicker-alert').style.display = (state.flickerPhase === 'dark' && !state.inSafeBase) ? 'block' : 'none';
-            } else {
-                document.getElementById('flicker-alert').style.display = 'none';
-            }
+            updateFlickerSystem(dt);
 
             if (currentLevel === 0 && !state.inManilaInterior && !state.inAgony) {
                 if (state.hydration < 45 && player.currentPitch < -0.95) {
@@ -5261,8 +5723,8 @@
                     lm.taken = true;
                     openedIds.add(lm.spec.id);
                     if (lm.itemMesh && lm.itemMesh.parent) lm.itemMesh.parent.remove(lm.itemMesh);
-                    lm.clothMesh.rotation.set(-Math.PI / 2, 0, 0.35);
-                    lm.clothMesh.position.set(lm.clothMesh.position.x, 0.025, lm.clothMesh.position.z + 0.5);
+                    lm.clothMesh.rotation.set(-Math.PI / 2, 0, lm.dropRotY || 0);
+                    lm.clothMesh.position.set(lm.dropX, 0.025, lm.dropZ);
                     const k = lm.spec.kind;
                     if (k === 'almond') inv.almondWater++;
                     else if (k === 'ration') inv.ration++;
@@ -5271,7 +5733,11 @@
                     else if (k === 'yarn') inv.yarn += 2;
                     else if (k === 'matches') inv.matches += 2;
                     else if (k === 'scrap') inv.scrap += 2;
-                    addJournal(lm.spec.id, lm.spec.title, lm.spec.body);
+                    if (!state.l1FirstLmFound) {
+                        state.l1FirstLmFound = true;
+                        addJournal('first_contact_l1', '人类活动的踪迹 · 聚居地线索', '你在灰暗的过道里发现了鲜亮的彩色布条与纸条。这意味着 Level 1 并非只有你一人——沿途留意挂着微光的各色布料，对照罗盘即可寻往定居点。');
+                    }
+                    addJournal(lm.spec.journalId || lm.spec.id, lm.spec.title, lm.spec.body);
                     playPickupSound();
                     updateHUD(true);
                 }
@@ -5385,7 +5851,8 @@
                 }
             } else if (state.inPaths) {
                 document.getElementById('evp-subtitle').style.opacity = '0';
-                const pLight = state.flickerPhase === 'dark' ? 0.28 : 0.74;
+                const pLight = state.flickerPhase === 'dark' ? 0.28
+                    : (state.flickerPhase === 'warn' ? (Math.sin(elapsed * 28) > 0 ? 0.74 : 0.34) : 0.74);
                 scene.fog.color.lerp(state.flickerPhase === 'dark' ? L1_DARK_FOG : PATHS_FOG_COL, Math.min(1, dt * 3));
                 scene.background.copy(scene.fog.color);
                 scene.fog.density = state.flickerPhase === 'dark' ? 0.088 : 0.055;
@@ -5404,9 +5871,17 @@
                     : (state.flickerPhase === 'warn' ? (Math.sin(elapsed * 28) > 0 ? 0.9 : 0.25) : 1.0);
                 scene.fog.color.lerp(state.inAlphaBase ? new THREE.Color(0x525b66) : (state.flickerPhase === 'dark' && !state.inSafeBase ? L1_DARK_FOG : targetFog), Math.min(1, dt * 3));
                 scene.background.copy(scene.fog.color);
-                scene.fog.density = state.inAlphaBase ? 0.0085 : (state.flickerPhase === 'dark' ? 0.088 : 0.023);
+                scene.fog.density = state.inAlphaBase ? 0.0085 : (state.flickerPhase === 'dark' && !state.inSafeBase ? 0.088 : 0.023);
                 ambientLight.intensity = (state.inAlphaBase ? 0.94 : 0.72 * lightMult);
                 hemiLight.intensity = (state.inAlphaBase ? 0.80 : 0.62 * lightMult);
+            }
+
+            if (currentLevel === 1 && !state.inAlphaBase) {
+                if (state.flickerPhase === 'dark') sharedMats.l1LampTube.color.setHex(0x1f2124);
+                else if (state.flickerPhase === 'warn') sharedMats.l1LampTube.color.setHex(Math.sin(elapsed * 28) > 0 ? 0xe2e8ec : 0x26292e);
+                else sharedMats.l1LampTube.color.setHex(0xe2e8ec);
+            } else {
+                sharedMats.l1LampTube.color.setHex(0xe2e8ec);
             }
 
             document.getElementById('smoke-vignette').style.opacity = (state.pathsSmoke / 100 * 0.95).toFixed(2);
@@ -5480,10 +5955,11 @@
             shadowState.active = false; shadowState.timer = 18; if (shadowFigure) shadowFigure.visible = false;
 
             state.distanceWalked = 0; state.timeAlive = 0; state.levelTime = 0; state.displacementCount = 0;
+            state.l1DistWalked = 0; state.l1FirstLmSpawned = false; state.l1FirstLmChunkKey = null; state.l1FirstLmFound = false; state.l1FlickersSurvived = 0;
             state.hp = 100; state.stamina = 100; state.hydration = 100; state.sanity = 100; state.floraMutation = 0; state.bleedTimer = 0;
             state.isResting = false; state.isCoveringEars = false; state.isCrouching = false;
             state.noiseSurgeActive = false; state.nextSurgeAt = 28;
-            state.flickerPhase = 'lit'; state.flickerTimer = 50;
+            state.flickerPhase = 'lit'; state.flickerTimer = 50; state.flickerWarnTimer = 0;
             state.inPaths = false; state.inTunnel = false; state.pathsSmoke = 0; state.pathsDoorRattle = 0; state.pathsRattleDoorId = null; state.pathsIntruderCd = 14;
             state.lockedTrap = false; state.lockedTimer = 0; state.nonEuclidDrift = 0; state.nonEuclidStride = 1.0;
             state.agonyExposure = 0; state.agonyProximity = 0; state.manilaProximity = 0;
@@ -5492,6 +5968,8 @@
             state.gameOver = false; state.agonyEnded = false; state.exitSpawned = false; state.exitChunkKey = null;
             state.warpCooldown = 0; state.berryBlockTimer = 0; state.tomMealCooldown = 0; state.collectPayoutCooldown = 0; state.mushroomCooldown = 0;
             document.getElementById('end-screen').style.display = 'none';
+            document.getElementById('flicker-alert').style.display = 'none';
+            if (sharedMats.l1LampTube) sharedMats.l1LampTube.color.setHex(0xe2e8ec);
             document.getElementById('canvas-wrap').style.filter = 'none';
 
             const def = LEVEL_DEFS[0];
@@ -5560,7 +6038,7 @@
             btnCrouch.addEventListener('touchend', endCrouch);
             btnCrouch.addEventListener('touchcancel', endCrouch);
             document.getElementById('m-btn-light').addEventListener('touchstart', (e) => { enableTouchMode(); initAudio(); config.flashlightOn = !config.flashlightOn; e.currentTarget.classList.toggle('active', config.flashlightOn); e.preventDefault(); }, { passive: false });
-            document.getElementById('m-btn-shout').addEventListener('touchstart', (e) => { enableTouchMode(); initAudio(); if (state.shoutCooldown <= 0) { state.shoutTimer = 1.6; state.shoutCooldown = 4.5; playShoutSound(); showToast('发出威慑怒吼！', 1200); } e.preventDefault(); }, { passive: false });
+            document.getElementById('m-btn-shout').addEventListener('touchstart', (e) => { enableTouchMode(); initAudio(); if (state.shoutCooldown <= 0) { state.shoutTimer = 1.6; state.shoutCooldown = 4.5; state.lastShoutAt = state.timeAlive; playShoutSound(); showToast('发出威慑怒吼！', 1200); } e.preventDefault(); }, { passive: false });
             document.getElementById('m-btn-use').addEventListener('touchstart', (e) => { enableTouchMode(); initAudio(); useActiveItem(); e.preventDefault(); }, { passive: false });
             document.getElementById('m-btn-interact').addEventListener('touchstart', (e) => { enableTouchMode(); initAudio(); if (state.currentInteract) handleInteract(); e.preventDefault(); }, { passive: false });
         }
@@ -5607,7 +6085,7 @@
                 if (code === 'Space') { e.preventDefault(); keys.space = true; }
                 if (code === 'KeyC') { state.isCoveringEars = true; state.isCrouching = true; }
                 if (code === 'KeyF' && !e.repeat) { config.flashlightOn = !config.flashlightOn; showToast(config.flashlightOn ? '手电筒：已开启' : '手电筒：已关闭', 1100); }
-                if (code === 'KeyH' && !e.repeat && state.shoutCooldown <= 0) { state.shoutTimer = 1.6; state.shoutCooldown = 4.5; playShoutSound(); showToast('发出威慑怒吼！', 1200); }
+                if (code === 'KeyH' && !e.repeat && state.shoutCooldown <= 0) { state.shoutTimer = 1.6; state.shoutCooldown = 4.5; state.lastShoutAt = state.timeAlive; playShoutSound(); showToast('发出威慑怒吼！', 1200); }
                 if (code === 'KeyT' && !e.repeat) placeYarnMarker();
                 if (code === 'KeyB' && !e.repeat) openInventoryModal();
                 if (code === 'Escape' && !e.repeat && !isPointerLocked) openPauseModal();
@@ -5688,6 +6166,7 @@
             updatePhysics(dt);
             updateChunks(elapsed);
             updateEventsAndInteract(dt, elapsed);
+            updateBloodEffects(dt);
             updateAtmosphere(dt, elapsed);
             renderer.render(scene, camera);
         }
