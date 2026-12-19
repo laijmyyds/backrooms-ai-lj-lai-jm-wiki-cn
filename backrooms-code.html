@@ -1838,7 +1838,6 @@
             sharedMats.bloodRed = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.9 });
             sharedMats.bloodClear = new THREE.MeshStandardMaterial({ color: 0xdce7e3, roughness: 0.08, metalness: 0.28, transparent: true, opacity: 0.42, depthWrite: false });
             sharedMats.l1Yarn = new THREE.MeshStandardMaterial({ color: 0xe6654e, roughness: 0.8 });
-            sharedMats.l1Yarn = new THREE.MeshStandardMaterial({ color: 0xe6654e, roughness: 0.8 });
             sharedMats.l1WaterBottle = new THREE.MeshStandardMaterial({ color: 0x67b8e8, roughness: 0.25, metalness: 0.2 });
             sharedMats.l1BandageMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 });
             sharedMats.l1Disinfect = new THREE.MeshStandardMaterial({ color: 0xdcfce7, roughness: 0.3 });
@@ -2459,7 +2458,6 @@
 
             const walls = [], doors = [], campSpots = [], pickups = [], lamps = [], rooms = [], customGeos = [];
             const cells = [];
-            const types = ['paths_corridor', 'paths_office', 'paths_brick', 'paths_infirmary', 'paths_rubber', 'paths_gallery', 'paths_mattress', 'paths_locked'];
             for (let gx = 0; gx < N; gx++) {
                 cells[gx] = [];
                 for (let gz = 0; gz < N; gz++) {
@@ -2496,8 +2494,8 @@
                 const nbrs = [];
                 if (cur.gx > 0 && !cells[cur.gx - 1][cur.gz].visited) nbrs.push(cells[cur.gx - 1][cur.gz]);
                 if (cur.gx < N - 1 && !cells[cur.gx + 1][cur.gz].visited) nbrs.push(cells[cur.gx + 1][cur.gz]);
-                if (cur.gz > 0 && !cells[cur.gx][cur.gz - 1].visited) nbrs.push(cells[cur.gx][cur.gz - 1]);
-                if (cur.gz < N - 1 && !cells[cur.gx][cur.gz + 1].visited) nbrs.push(cells[cur.gx][cur.gz + 1]);
+                if (cur.gz > 0 && !cells[cur.gx][cur.gz - 1].visited && !(cur.gx === 3 && cur.gz === 3)) nbrs.push(cells[cur.gx][cur.gz - 1]);
+                if (cur.gz < N - 1 && !cells[cur.gx][cur.gz + 1].visited && !(cur.gx === 3 && cur.gz === 2)) nbrs.push(cells[cur.gx][cur.gz + 1]);
                 if (nbrs.length === 0) { stack.pop(); continue; }
                 const nxt = nbrs[Math.floor(prng() * nbrs.length)];
                 if (nxt.gx === cur.gx + 1) cur.openE = true;
@@ -2510,7 +2508,7 @@
             for (let gx = 0; gx < N; gx++) {
                 for (let gz = 0; gz < N; gz++) {
                     if (gx + 1 < N && prng() < 0.22) cells[gx][gz].openE = true;
-                    if (gz + 1 < N && prng() < 0.22) cells[gx][gz].openS = true;
+                    if (gz + 1 < N && prng() < 0.22 && !(gx === 3 && gz === 2)) cells[gx][gz].openS = true;
                 }
             }
 
@@ -2687,8 +2685,10 @@
             const exSign = new THREE.Mesh(sharedGeos.plane, sharedMats.l1ExitSign);
             exSign.scale.set(1.0, 0.44, 1); exSign.position.set(0, 2.66, -C / 2 + 0.3); group.add(exSign);
             const exGlow = new THREE.Mesh(sharedGeos.unitBox, sharedMats.greenEmergencyGlow);
-            exGlow.scale.set(0.65, 0.16, 0.16); exGlow.position.set(0, 2.98, -C / 2 + 0.3); group.add(exGlow);
-            const exLight = new THREE.PointLight(0x22c55e, 1.35, 11); exLight.position.set(0, 2.85, -C / 2 + 0.75); group.add(exLight);
+            exGlow.scale.set(0.85, 0.16, 0.16); exGlow.position.set(0, 2.98, -C / 2 + 0.3); group.add(exGlow);
+            const exThreshold = new THREE.Mesh(sharedGeos.plane, sharedMats.greenEmergencyGlow);
+            exThreshold.rotation.x = -Math.PI / 2; exThreshold.scale.set(1.5, 0.28, 1); exThreshold.position.set(0, 0.025, -C / 2 + 0.48); group.add(exThreshold);
+            const exLight = new THREE.PointLight(0x22c55e, 1.85, 18); exLight.position.set(0, 2.85, -C / 2 + 0.85); group.add(exLight);
 
             scene.add(group);
             activePathsData = { seedKey, group, walls, doors, campSpots, pickups, lamps, rooms, cells, customGeos, exitDoorPos };
@@ -2715,6 +2715,7 @@
                 state.lockedTimer = 0;
                 clearEntities();
                 buildPathsNetwork(doorObj.seedKey);
+                for (const ym of yarnMarkers) ym.visible = (ym.userData.pathsKey === doorObj.seedKey);
                 player.pos.set(PATHS_OFFSET_X, 0, PATHS_OFFSET_Z + 0.5);
                 player.vel.set(0, 0, 0);
                 player.targetYaw = Math.PI; player.currentYaw = Math.PI;
@@ -2722,7 +2723,7 @@
                 scene.background.copy(PATHS_FOG_COL);
                 scene.fog.density = 0.055;
                 updateHUD(true);
-                setTimeout(() => { veil.style.opacity = '0'; state.transitioning = false; showToast('你进入了小径。使用 [T] 放置线团防止迷路；若实体闯入，务必关门并用家具/木板抵住门。', 3800); }, 350);
+                setTimeout(() => { veil.style.opacity = '0'; state.transitioning = false; showToast('你进入了小径（返回 Level 1 的绿灯门在起点正北北墙）。用 [T] 放线团防迷路，若实体闯入请抵住铁门。', 4000); }, 350);
             }, 350);
         }
 
@@ -2736,6 +2737,7 @@
             setTimeout(() => {
                 disposePathsNetwork();
                 clearEntities();
+                for (const ym of yarnMarkers) ym.visible = !ym.userData.pathsKey;
                 state.inPaths = false;
                 state.inTunnel = false;
                 state.pathsSmoke = 0;
@@ -3895,8 +3897,6 @@
                 startY = 2.6;
                 const a1 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.6, 6), new THREE.MeshStandardMaterial({ color: 0xc2b0a0 }));
                 a1.position.y = 0.3; g.add(a1);
-            } else if (it.type === 'human_talk') {
-                openHumanEncounterModal(it.entity);
             } else {
                 g.add(createNpcMesh(0x2d2e33, 0x111114, true));
             }
@@ -4139,8 +4139,9 @@
                 }
                 if (candidates.length > 0) {
                     const pick = candidates[Math.floor(Math.random() * candidates.length)];
-                    const pool = state.flickerPhase === 'dark' ? ['hound', 'smiler', 'clump', 'wretch'] : ['hound', 'wretch', 'duller'];
+                    const pool = state.flickerPhase === 'dark' ? ['hound', 'smiler', 'clump', 'wretch', 'skinstealer'] : ['hound', 'wretch', 'duller', 'skinstealer'];
                     const ent = spawnEntity(pool[Math.floor(Math.random() * pool.length)], PATHS_OFFSET_X + pick.lx, PATHS_OFFSET_Z + pick.lz);
+                    if (ent.kind === 'skinstealer') ent.phase = 'hungry';
                     ent.inPaths = true;
                     l1Entities.push(ent);
                     playDoorRattleSound();
@@ -4152,6 +4153,10 @@
             for (let i = l1Entities.length - 1; i >= 0; i--) {
                 const e = l1Entities[i];
                 if (e.stun > 0) { e.stun -= dt; continue; }
+                if (e.kind === 'skinstealer' && e.woundOpenTimer > 0) {
+                    e.woundOpenTimer = Math.max(0, e.woundOpenTimer - dt);
+                    e.hp = Math.min(e.maxHp, e.hp + dt * 2.2);
+                }
                 const egx = THREE.MathUtils.clamp(Math.round((e.pos.x - PATHS_OFFSET_X) / PATHS_CELL) + 3, 0, PATHS_GRID - 1);
                 const egz = THREE.MathUtils.clamp(Math.round((e.pos.z - PATHS_OFFSET_Z) / PATHS_CELL) + 3, 0, PATHS_GRID - 1);
 
@@ -4176,13 +4181,18 @@
                             speed = noisy ? 3.35 : 0.35;
                         } else if (e.kind === 'wretch') {
                             speed = 2.95;
+                        } else if (e.kind === 'skinstealer') {
+                            speed = e.exposed ? 2.85 : 2.15;
                         }
                         if (dist < 1.25 && state.hitCooldown <= 0) {
-                            state.hp = Math.max(0, state.hp - 20);
+                            if (e.kind === 'skinstealer' && !e.exposed) exposeSkinStealer(e);
+                            const dmg = e.kind === 'skinstealer' ? 22 : 20;
+                            state.hp = Math.max(0, state.hp - dmg);
+                            if (e.kind === 'skinstealer') state.bleedTimer = Math.max(state.bleedTimer, 28);
                             state.hitCooldown = 1.5;
                             state.damageFlash = 1.0;
                             playHitSound();
-                            showToast('被闯入小径的实体击中！快拉开距离或用武器反击！', 2200);
+                            showToast(e.kind === 'skinstealer' ? '被窃皮者撕伤！伤口流血不止，快拉开距离包扎！' : '被闯入小径的实体击中！快拉开距离或用武器反击！', 2400);
                             if (state.hp <= 0) { triggerEnding('dead'); return; }
                         }
                         e.pos.addScaledVector(toP, speed * dt);
@@ -4218,8 +4228,9 @@
                                 d.clawBack.visible = true;
                                 e.breachTimer = 0;
                                 e.breachWarned = false;
-                                playHitSound();
-                                showToast('铁门未被抵住，实体撞开门闯进来了！', 2800);
+                                if (e.kind === 'skinstealer') exposeSkinStealer(e);
+                                else playHitSound();
+                                showToast(e.kind === 'skinstealer' ? '铁门未被抵住，窃皮者撕开人皮闯进来了！' : '铁门未被抵住，实体撞开门闯进来了！', 2800);
                             }
                         }
                     } else if (route.next) {
@@ -4253,7 +4264,22 @@
                             e.blockedTimer += dt * calmFactor;
                             state.pathsRattleDoorId = d.id;
                             state.pathsDoorRattle = Math.max(state.pathsDoorRattle, 0.5);
-                            if (!e.blockWarned) {
+                            if (e.kind === 'skinstealer' && !e.exposed) {
+                                e.doorMimicTimer -= dt;
+                                if (e.doorMimicTimer <= 0) {
+                                    e.doorMimicTimer = 3.8;
+                                    showToast(SKIN_DOOR_PLEAS[e.doorMimicIdx % SKIN_DOOR_PLEAS.length], 3000);
+                                    e.doorMimicIdx++;
+                                }
+                                if (e.blockedTimer > 4.2 && !e.blockWarned) {
+                                    e.blockWarned = true;
+                                    d.state.clawMarked = true;
+                                    d.clawMesh.visible = true;
+                                    d.clawBack.visible = true;
+                                    playDoorRattleSound();
+                                    showToast('门外的“求救声”骤然变调，变成了利爪抓挠铁门的声音！幸好抵门物顶住了！', 3400);
+                                }
+                            } else if (!e.blockWarned) {
                                 e.blockWarned = true;
                                 d.state.clawMarked = true;
                                 d.clawMesh.visible = true;
@@ -4284,13 +4310,15 @@
             if (currentLevel !== 1 || state.gameOver || state.modalOpen) return;
             if (state.inPaths) { updatePathsEntities(dt, elapsed); return; }
 
-            const maxEnt = state.flickerPhase === 'dark' ? 4 : 1;
-            if (!state.inSafeBase && l1Entities.length < maxEnt && Math.random() < dt * (state.flickerPhase === 'dark' ? 0.48 : 0.08)) {
+            const maxEnt = state.flickerPhase === 'dark' ? 4 : 2;
+            if (!state.inSafeBase && l1Entities.length < maxEnt && Math.random() < dt * (state.flickerPhase === 'dark' ? 0.48 : 0.14)) {
                 const ang = player.currentYaw + (Math.random() - 0.5) * 2.2;
                 const d = 14 + Math.random() * 10;
                 const wx = player.pos.x - Math.sin(ang) * d, wz = player.pos.z - Math.cos(ang) * d;
                 if (!isInsideAlphaPad(wx, wz)) {
-                    const pool = state.flickerPhase === 'dark' ? ['smiler', 'hound', 'clump', 'duller', 'arm', 'wretch'] : ['skinstealer', 'hound', 'duller'];
+                    const pool = state.flickerPhase === 'dark'
+                        ? ['smiler', 'hound', 'clump', 'duller', 'arm', 'wretch', 'skinstealer']
+                        : ['skinstealer', 'wanderer', 'skinstealer', 'wanderer', 'hound', 'duller'];
                     l1Entities.push(spawnEntity(pool[Math.floor(Math.random() * pool.length)], wx, wz));
                 }
             }
@@ -4300,12 +4328,20 @@
                 const e = l1Entities[i];
                 if (e.inPaths) { scene.remove(e.mesh); l1Entities.splice(i, 1); continue; }
                 if (e.stun > 0) { e.stun -= dt; continue; }
+                if (e.kind === 'skinstealer' && e.woundOpenTimer > 0) {
+                    e.woundOpenTimer = Math.max(0, e.woundOpenTimer - dt);
+                    e.hp = Math.min(e.maxHp, e.hp + dt * 2.2);
+                }
+
                 const toP = new THREE.Vector3(player.pos.x - e.pos.x, 0, player.pos.z - e.pos.z);
                 const dist = toP.length();
                 if (dist > 36 || isInsideAlphaPad(e.pos.x, e.pos.z)) { scene.remove(e.mesh); l1Entities.splice(i, 1); continue; }
-                toP.normalize();
+                if (dist > 0.001) toP.normalize();
 
+                let moveVec = toP.clone();
                 let speed = 0;
+                let lookTargetX = player.pos.x, lookTargetZ = player.pos.z;
+
                 if (e.kind === 'smiler') {
                     speed = (config.flashlightOn && !state.inSafeBase) ? 3.5 : 0.5;
                     if (!config.flashlightOn && dist < 8) speed = -0.8;
@@ -4319,10 +4355,80 @@
                 } else if (e.kind === 'clump') {
                     const noisy = (!state.isCrouching && Math.hypot(player.vel.x, player.vel.z) > 1.2) || state.shoutTimer > 0;
                     speed = state.inSafeBase ? -2 : (noisy ? 3.6 : 0.25);
+                } else if (e.kind === 'wanderer') {
+                    if (e.phase === 'flee') {
+                        e.fleeTimer -= dt;
+                        moveVec.copy(toP).negate();
+                        speed = 4.1;
+                        lookTargetX = e.pos.x + moveVec.x * 2;
+                        lookTargetZ = e.pos.z + moveVec.z * 2;
+                        if (e.hurt) {
+                            e.fleeDropTimer -= dt;
+                            if (e.fleeDropTimer <= 0) {
+                                e.fleeDropTimer = 1.6;
+                                spawnBloodEffect(e.pos, 'red');
+                            }
+                        }
+                        if (dist > 28 || e.fleeTimer <= 0) { scene.remove(e.mesh); l1Entities.splice(i, 1); continue; }
+                    } else {
+                        e.wanderTimer -= dt;
+                        if (e.wanderTimer <= 0) {
+                            e.wanderTimer = 3.5 + Math.random() * 4.5;
+                            e.wanderAngle = Math.random() * Math.PI * 2;
+                        }
+                        if (dist < 4.5) {
+                            speed = 0;
+                        } else {
+                            moveVec.set(Math.sin(e.wanderAngle), 0, Math.cos(e.wanderAngle));
+                            speed = 0.8;
+                            lookTargetX = e.pos.x + moveVec.x * 2;
+                            lookTargetZ = e.pos.z + moveVec.z * 2;
+                        }
+                        if (dist < 3.4 && !state.currentInteract) {
+                            state.currentInteract = { type: 'human_talk', entity: e, label: '按 [E] 与眼前的“流浪者”交谈' };
+                        }
+                    }
                 } else if (e.kind === 'skinstealer') {
-                    speed = e.exposed ? 3.1 : 1.1;
-                    if (dist < 3.0 && !e.exposed && !state.currentInteract) {
-                        state.currentInteract = { type: 'skin_talk', entity: e, label: '按 [E] 试探眼前的“流浪者”' };
+                    if (e.phase === 'hostile') {
+                        speed = state.inSafeBase ? -2 : 3.15;
+                    } else if (e.phase === 'docile') {
+                        e.digestTimer -= dt;
+                        if (e.digestTimer <= 0) {
+                            e.phase = 'hungry';
+                            e.digesting = false;
+                            e.digestTimer = 60;
+                        }
+                        e.wanderTimer -= dt;
+                        if (e.wanderTimer <= 0) {
+                            e.wanderTimer = 4 + Math.random() * 4;
+                            e.wanderAngle = Math.random() * Math.PI * 2;
+                        }
+                        moveVec.set(Math.sin(e.wanderAngle), 0, Math.cos(e.wanderAngle));
+                        speed = 0.78;
+                        lookTargetX = e.pos.x + moveVec.x * 2;
+                        lookTargetZ = e.pos.z + moveVec.z * 2;
+                        if (dist < 2.2) e.closeFollowTimer += dt;
+                        else e.closeFollowTimer = Math.max(0, e.closeFollowTimer - dt * 0.5);
+                        if ((state.shoutTimer > 0 && dist < 11) || e.closeFollowTimer > 5.5) {
+                            exposeSkinStealer(e);
+                            showToast(state.shoutTimer > 0 ? '你的吼叫激怒了原本温顺游荡的窃皮者！' : '长时间贴身尾随激怒了窃皮者！', 3000);
+                        } else if (dist < 3.4 && !state.currentInteract) {
+                            state.currentInteract = { type: 'human_talk', entity: e, label: '按 [E] 与眼前的“流浪者”交谈' };
+                        }
+                    } else {
+                        speed = state.inSafeBase ? -2 : (dist < 3.2 ? 0.55 : 1.3);
+                        e.lureCooldown -= dt;
+                        if (dist > 4 && dist < 12 && e.lureCooldown <= 0) {
+                            e.lureCooldown = 6.5 + Math.random() * 4.5;
+                            const mimic = SKIN_MIMIC_LINES[Math.floor(Math.random() * (SKIN_MIMIC_LINES.length - 1))];
+                            showToast(`远处传来语调僵硬的声音：${mimic}`, 2600);
+                        }
+                        if ((state.shoutTimer > 0 && dist < 12) || (Math.hypot(player.vel.x, player.vel.z) > 4.6 && dist < 6.8) || dist < 1.55) {
+                            exposeSkinStealer(e);
+                            showToast('对方突然撕下伪装，淡黄色的身躯与深陷白眼扑了上来！', 3200);
+                        } else if (dist < 3.4 && !state.currentInteract) {
+                            state.currentInteract = { type: 'human_talk', entity: e, label: '按 [E] 与眼前的“流浪者”交谈' };
+                        }
                     }
                 } else if (e.kind === 'wretch') {
                     speed = state.inSafeBase ? -2 : 3.2;
@@ -4330,20 +4436,24 @@
                     speed = state.inSafeBase ? -2 : 2.0;
                 }
 
-                if (!state.inSafeBase && dist < 1.35 && state.hitCooldown <= 0) {
-                    if (e.kind !== 'skinstealer' || e.exposed) {
-                        state.hp = Math.max(0, state.hp - 18);
+                if (!state.inSafeBase && dist < 1.38 && state.hitCooldown <= 0) {
+                    if (e.kind !== 'wanderer' && (e.kind !== 'skinstealer' || e.phase === 'hostile')) {
+                        const dmg = e.kind === 'skinstealer' ? 22 : 18;
+                        state.hp = Math.max(0, state.hp - dmg);
+                        if (e.kind === 'skinstealer') state.bleedTimer = Math.max(state.bleedTimer, 28);
                         state.hitCooldown = 1.6;
                         state.damageFlash = 1.0;
                         playHitSound();
-                        showToast('遭到实体袭击！立即远离并按 [H] 威慑或切换武器反击！', 2200);
+                        showToast(e.kind === 'skinstealer' ? '被窃皮者撕伤！伤口正在流血，快拉开距离并包扎！' : '遭到实体袭击！立即远离并按 [H] 威慑或切换武器反击！', 2400);
                         if (state.hp <= 0) triggerEnding('dead');
                     }
                 }
 
-                e.pos.addScaledVector(toP, speed * dt);
+                if (speed !== 0) {
+                    e.pos.addScaledVector(moveVec, speed * dt);
+                }
                 e.mesh.position.x = e.pos.x; e.mesh.position.z = e.pos.z;
-                e.mesh.lookAt(player.pos.x, e.mesh.position.y, player.pos.z);
+                e.mesh.lookAt(lookTargetX, e.mesh.position.y, lookTargetZ);
             }
         }
 
@@ -4379,8 +4489,9 @@
                 state.inAlphaBase = false;
                 state.agonyExposure = 0; state.agonyProximity = 0; state.manilaProximity = 0;
                 state.carpetLookTimer = 0; state.leafScreamCooldown = 0; state.lastEvpTime = 0; state.evpIndex = 0;
-                state.agonyProximity = 0;
-                state.manilaProximity = 0;
+                state.bleedTimer = 0;
+                state.pathsSmoke = 0; state.pathsDoorRattle = 0; state.pathsRattleDoorId = null; state.pathsRattleTriggered = false;
+                state.lockedTrap = false; state.lockedTimer = 0;
                 state.noiseSurgeActive = false;
                 state.flickerPhase = 'lit';
                 state.flickerTimer = 50;
@@ -4549,8 +4660,9 @@
             inv.yarn--;
             const m = new THREE.Mesh(sharedGeos.yarnBall, sharedMats.l1Yarn);
             m.position.set(player.pos.x, Math.max(0.08, player.pos.y + 0.08), player.pos.z);
+            m.userData.pathsKey = (state.inPaths && activePathsData) ? activePathsData.seedKey : null;
             scene.add(m); yarnMarkers.push(m);
-            if (yarnMarkers.length > 26) scene.remove(yarnMarkers.shift());
+            if (yarnMarkers.length > 48) scene.remove(yarnMarkers.shift());
             playPickupSound(); showToast('在地上系了一枚【阿里阿德涅线团】路标。', 1800);
             updateHUD(true);
         }
@@ -5457,6 +5569,9 @@
 
                 if (state.pathsDoorRattle > 0) state.pathsDoorRattle = Math.max(0, state.pathsDoorRattle - dt);
 
+                if (!state.currentInteract && player.pos.distanceTo(activePathsData.exitDoorPos) < 2.6) {
+                    state.currentInteract = { type: 'exit_paths', label: '按 [E] 返回 Level 1 过道' };
+                }
                 for (const d of activePathsData.doors) {
                     const shake = (state.pathsRattleDoorId === d.id && state.pathsDoorRattle > 0) ? Math.sin(elapsed * 55) * 0.05 : 0;
                     d.pivot.rotation.y += ((d.state.isOpen ? d.openAngle : d.closedAngle) + shake - d.pivot.rotation.y) * Math.min(1, dt * 10);
@@ -5464,9 +5579,6 @@
                         const warn = (state.pathsRattleDoorId === d.id && state.pathsDoorRattle > 0 && !d.state.barricaded) ? '【门正被撞击！】' : '';
                         state.currentInteract = { type: 'paths_door', door: d, label: `按 [E] ${warn}操作金属门` };
                     }
-                }
-                if (!state.currentInteract && player.pos.distanceTo(activePathsData.exitDoorPos) < 2.3) {
-                    state.currentInteract = { type: 'exit_paths', label: '按 [E] 返回 Level 1 过道' };
                 }
                 for (const pk of activePathsData.pickups) {
                     if (!pk.taken && !state.currentInteract && player.pos.distanceTo(pk.pos) < 2.1) {
@@ -5492,6 +5604,7 @@
                 } else {
                     pill.style.display = 'none'; crosshair.classList.remove('active'); mInteract.classList.remove('active');
                 }
+                return;
             }
 
             const pcx = Math.round(player.pos.x / CHUNK_SIZE), pcz = Math.round(player.pos.z / CHUNK_SIZE);
@@ -5697,6 +5810,8 @@
                 }
             } else if (shadowFigure) shadowFigure.visible = false;
 
+            updateEntities(dt, elapsed);
+
             const pill = document.getElementById('interact-pill');
             const crosshair = document.getElementById('crosshair');
             const mInteract = document.getElementById('m-btn-interact');
@@ -5706,8 +5821,6 @@
             } else {
                 pill.style.display = 'none'; crosshair.classList.remove('active'); mInteract.classList.remove('active');
             }
-
-            updateEntities(dt, elapsed);
         }
 
         function handleInteract() {
@@ -5794,9 +5907,8 @@
                 playPickupSound(); showToast('球猫轻轻呼噜着蹭了蹭你的手背（理智 +15）。', 2200);
             } else if (it.type === 'npc') {
                 it.npc.handler();
-            } else if (it.type === 'skin_talk') {
-                it.entity.exposed = true;
-                openNoteModal('？？？ · 伪装的“流浪者”', '“啊哈……全松垮了……”\n\n它的皮肤从苍白骨骼上滑落！立即远离并按 [5/6] 反击！', 'grave-style');
+            } else if (it.type === 'human_talk') {
+                openHumanEncounterModal(it.entity);
             }
         }
 
@@ -5960,9 +6072,10 @@
             state.isResting = false; state.isCoveringEars = false; state.isCrouching = false;
             state.noiseSurgeActive = false; state.nextSurgeAt = 28;
             state.flickerPhase = 'lit'; state.flickerTimer = 50; state.flickerWarnTimer = 0;
-            state.inPaths = false; state.inTunnel = false; state.pathsSmoke = 0; state.pathsDoorRattle = 0; state.pathsRattleDoorId = null; state.pathsIntruderCd = 14;
+            state.inPaths = false; state.inTunnel = false; state.pathsSmoke = 0; state.pathsDoorRattle = 0; state.pathsRattleDoorId = null; state.pathsRattleTriggered = false; state.pathsIntruderCd = 14;
             state.lockedTrap = false; state.lockedTimer = 0; state.nonEuclidDrift = 0; state.nonEuclidStride = 1.0;
             state.agonyExposure = 0; state.agonyProximity = 0; state.manilaProximity = 0;
+            state.lastShoutAt = -99;
             state.carpetLookTimer = 0; state.leafScreamCooldown = 0; state.lastEvpTime = 0; state.evpIndex = 0;
             state.cratesOpened = 0; state.entitiesRepelled = 0;
             state.gameOver = false; state.agonyEnded = false; state.exitSpawned = false; state.exitChunkKey = null;
