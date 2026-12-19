@@ -1577,6 +1577,7 @@
             sharedMats.signOff203 = new THREE.MeshBasicMaterial({ map: makeAlphaSign('203 办公室', '机密预审室', '#3d2424', '#fca5a5') });
             sharedMats.signOff205 = new THREE.MeshBasicMaterial({ map: makeAlphaSign('205 办公室', '实体研究组', '#3a2c20', '#fdba74') });
             sharedMats.signOff206 = new THREE.MeshBasicMaterial({ map: makeAlphaSign('206 办公室', '地理空间测绘组', '#243538', '#6ee7b7') });
+            sharedMats.signLevel2 = new THREE.MeshBasicMaterial({ map: makeSignTexture('LEVEL 2', '#3d1c16', '#fca5a5', '废弃公共带') });
             sharedMats.alphaGlassRail = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.34, side: THREE.DoubleSide });
             sharedMats.alphaRunner = new THREE.MeshStandardMaterial({ color: 0x2f3b4a, roughness: 0.94 });
             sharedMats.alphaExecCarpet = new THREE.MeshStandardMaterial({ color: 0x3b2c26, roughness: 0.95 });
@@ -2361,7 +2362,7 @@
                 openNoteModal('爱念陌异区 · 菌菇与旱虾农场', '“多亏副监督者 Jana Cotyledon 从 Level 9 带回的肥沃土壤，还有 Olivia 的玫瑰素杀菌剂，我们才算摆脱了坏血病。食物用波兰委员会换来的‘恒寒树脂’保鲜，根本不需要冰箱。”', 'paper-style');
             });
             const cyg = new THREE.Mesh(sharedGeos.plane, sharedMats.alphaCygnusPoster);
-            cyg.scale.set(1.5, 1.95, 1); cyg.position.set(3.8, 2.0, -29.2); cyg.rotation.y = -Math.PI / 2; group.add(cyg);
+            cyg.scale.set(1.5, 1.95, 1); cyg.position.set(4.30, 2.0, -29.2); cyg.rotation.y = -Math.PI / 2; group.add(cyg);
 
             addFloorPatch(0, -11.75, 68, 3.6, sharedMats.alphaRunner, F2 + 0.016);
             addFloorPatch(-24.5, 12.2, 21, 3.4, sharedMats.alphaRunner, F2 + 0.016);
@@ -2646,6 +2647,7 @@
             const floorMat = sector === 'garden' ? sharedMats.l1GardenFloor : sharedMats.l1Floor;
 
             function addWall(lx, lz, w, d, h = chH, yBase = 0, mat = wallMat, coll = true) {
+                if (sector !== 'alpha_footprint' && isInsideAlphaPad(ox + lx, oz + lz)) return null;
                 const isTiled = (mat === wallMat || mat === sharedMats.l1Cinder);
                 let m;
                 if (isTiled) { const geo = createTiledBoxGeo(w, h, d, 3.0, 3.0); customGeos.push(geo); m = new THREE.Mesh(geo, mat); }
@@ -2655,11 +2657,13 @@
                 return m;
             }
             function addLampL1(lx, lz, mat = sharedMats.l1LampTube) {
+                if (isInsideAlphaPad(ox + lx, oz + lz)) return;
                 const l = new THREE.Mesh(sharedGeos.lamp, mat);
                 l.scale.set(1.6, 0.35, 1); l.rotation.x = Math.PI / 2; l.position.set(lx, chH - 0.04, lz); group.add(l);
                 lamps.push(l);
             }
             function addCrate(lx, lz, rot = 0, extra = '') {
+                if (isInsideAlphaPad(ox + lx, oz + lz)) return;
                 const id = `crate_${cx}_${cz}_${crates.length}`;
                 if (openedIds.has(id)) return;
                 const mesh = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l1Crate);
@@ -2723,13 +2727,29 @@
 
             const pMat = (sector === 'gilded' || sector === 'l2exit' || sector === 'l2_approach') ? sharedMats.l1PipeRed : sharedMats.l1PipeGray;
             [-5.5, 5.5].forEach(pz => {
+                const wz = oz + pz;
+                let segStart = ox - cs / 2, segEnd = ox + cs / 2;
+                if (Math.abs(wz - ALPHA_BASE_Z) < ALPHA_PAD_Z) {
+                    const aMin = ALPHA_BASE_X - ALPHA_HALF_W - 0.3, aMax = ALPHA_BASE_X + ALPHA_HALF_W + 0.3;
+                    if (segStart >= aMin && segEnd <= aMax) return;
+                    if (segEnd > aMin && segStart < aMin) segEnd = aMin;
+                    else if (segStart < aMax && segEnd > aMax) segStart = aMax;
+                }
+                const segLen = segEnd - segStart;
+                if (segLen < 0.8) return;
                 const pipe = new THREE.Mesh(sector === 'l2exit' ? sharedGeos.pipeThick : sharedGeos.pipeLong, pMat);
-                pipe.rotation.z = Math.PI / 2; pipe.position.set(0, chH - 0.22, pz); group.add(pipe);
+                pipe.rotation.z = Math.PI / 2;
+                pipe.scale.set(1, segLen / cs, 1);
+                pipe.position.set((segStart + segEnd) / 2 - ox, chH - 0.22, pz);
+                group.add(pipe);
             });
             if (prng() < 0.55 && sector !== 'garden' && sector !== 'fabled' && sector !== 'aquila_lane') {
-                const pud = new THREE.Mesh(sharedGeos.plane, sharedMats.l1Puddle);
-                pud.rotation.x = -Math.PI / 2; pud.scale.set(2.4 + prng() * 2.2, 2.0 + prng() * 1.8, 1);
-                pud.position.set((prng() - 0.5) * 6, 0.015, (prng() - 0.5) * 6); group.add(pud);
+                const px = (prng() - 0.5) * 6, pz = (prng() - 0.5) * 6;
+                if (!isInsideAlphaPad(ox + px, oz + pz)) {
+                    const pud = new THREE.Mesh(sharedGeos.plane, sharedMats.l1Puddle);
+                    pud.rotation.x = -Math.PI / 2; pud.scale.set(2.4 + prng() * 2.2, 2.0 + prng() * 1.8, 1);
+                    pud.position.set(px, 0.015, pz); group.add(pud);
+                }
             }
 
             if (sector === 'aquila_spawn') {
@@ -2782,6 +2802,7 @@
                 addCrate(-2.4, -1.8, 0.2); addCrate(2.6, 2.0, -0.4); addCrate(0, 3.6, 0.8);
             } else if (sector === 'gothic') {
                 [[-4.8, -4.8], [4.8, -4.8], [-4.8, 4.8], [4.8, 4.8]].forEach(([px, pz]) => {
+                    if (isInsideAlphaPad(ox + px, oz + pz)) return;
                     const col = new THREE.Mesh(sharedGeos.gothicCol, sharedMats.l1Wall);
                     col.position.set(px, 0, pz); group.add(col);
                     walls.push({ minX: ox + px - 0.65, maxX: ox + px + 0.65, minZ: oz + pz - 0.65, maxZ: oz + pz + 0.65 });
@@ -2789,25 +2810,35 @@
                 if (prng() < 0.5) addCrate(0, -1.2, 0.3);
             } else if (sector === 'ouroboros') {
                 [[-4, -2], [4, 2]].forEach(([cx0, cz0]) => {
+                    if (isInsideAlphaPad(ox + cx0, oz + cz0)) return;
                     addWall(cx0, cz0, 3.2, 0.35, 1.1, 0, sharedMats.l1Hazard);
                     const cone = new THREE.Mesh(sharedGeos.cone, sharedMats.l1Hazard); cone.position.set(cx0 + 1.2, 0.29, cz0 + 0.8); group.add(cone);
                 });
-                const sw = createNpcMesh(0x1f2226, 0xeab308, true); sw.position.set(0, 0, -4.2); group.add(sw);
-                const weld = new THREE.PointLight(0x7dd3fc, 1.2, 7); weld.position.set(0, 1.6, -4.2); group.add(weld);
+                if (!isInsideAlphaPad(ox, oz - 4.2)) {
+                    const sw = createNpcMesh(0x1f2226, 0xeab308, true); sw.position.set(0, 0, -4.2); group.add(sw);
+                    const weld = new THREE.PointLight(0x7dd3fc, 1.2, 7); weld.position.set(0, 1.6, -4.2); group.add(weld);
+                }
                 addCrate(-5.5, 4.5, 0.1);
             } else if (sector === 'garden') {
                 [[-4.8, -3.5], [4.8, -3.5], [-4.8, 3.5], [4.8, 3.5]].forEach(([vx, vz]) => {
+                    if (isInsideAlphaPad(ox + vx, oz + vz)) return;
                     addWall(vx, vz, 0.9, 0.9, chH, 0, sharedMats.l1Wall);
                     const vine = new THREE.Mesh(sharedGeos.pipeLong, sharedMats.l1Vine);
                     vine.scale.set(0.55, 0.23, 0.55); vine.position.set(vx + 0.52, 2.0, vz); group.add(vine);
                 });
-                const ray = new THREE.Mesh(sharedGeos.plane, sharedMats.l1GodRay);
-                ray.scale.set(4.5, 4.1, 1); ray.position.set(0, 2.05, 0); group.add(ray);
+                if (!isInsideAlphaPad(ox, oz)) {
+                    const ray = new THREE.Mesh(sharedGeos.plane, sharedMats.l1GodRay);
+                    ray.scale.set(4.5, 4.1, 1); ray.position.set(0, 2.05, 0); group.add(ray);
+                }
             } else if (sector === 'fabled') {
                 addWall(-4.5, 0, 0.25, 9.0, chH, 0, sharedMats.l1FabledWall);
                 addWall(4.5, 0, 0.25, 9.0, chH, 0, sharedMats.l1FabledWall);
-                const s1 = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l1NeonPink); s1.scale.set(0.08, 0.08, 9.0); s1.position.set(-4.3, 2.9, 0); group.add(s1);
-                const s2 = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l1NeonCyan); s2.scale.set(0.08, 0.08, 9.0); s2.position.set(4.3, 1.4, 0); group.add(s2);
+                if (!isInsideAlphaPad(ox - 4.3, oz)) {
+                    const s1 = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l1NeonPink); s1.scale.set(0.08, 0.08, 9.0); s1.position.set(-4.3, 2.9, 0); group.add(s1);
+                }
+                if (!isInsideAlphaPad(ox + 4.3, oz)) {
+                    const s2 = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l1NeonCyan); s2.scale.set(0.08, 0.08, 9.0); s2.position.set(4.3, 1.4, 0); group.add(s2);
+                }
                 addCrate(0, 0, 0.5);
             } else if (sector === 'trader') {
                 safeBoxes.push({ type: 'base', minX: ox - 7.5, maxX: ox + 7.5, minZ: oz - 7.5, maxZ: oz + 7.5 });
@@ -2867,11 +2898,12 @@
                 }
                 addWall(0, -7.2, 5.2, 0.35, chH, 0, sharedMats.flickerWall, false);
                 l2ExitBox = { minX: ox - 2.6, maxX: ox + 2.6, minZ: oz - 7.8, maxZ: oz - 5.2 };
-                const sign = new THREE.Mesh(sharedGeos.plane, makeSignTexture('LEVEL 2', '#3d1c16', '#fca5a5', '废弃公共带'));
+                const sign = new THREE.Mesh(sharedGeos.plane, sharedMats.signLevel2);
                 sign.scale.set(2.4, 0.9, 1); sign.position.set(0, 2.7, -6.9); group.add(sign);
             }
 
-            const hasTunnel = (sector === 'aquila' || sector === 'gilded' || sector === 'gothic') && prng() < 0.38;
+            const tunnelTouchesAlpha = Math.abs((ox - 4.2) - ALPHA_BASE_X) < ALPHA_HALF_W + 4.2 && Math.abs((oz + 4.2) - ALPHA_BASE_Z) < ALPHA_HALF_D + 4.2;
+            const hasTunnel = (sector === 'aquila' || sector === 'gilded' || sector === 'gothic') && !tunnelTouchesAlpha && prng() < 0.38;
             if (hasTunnel) {
                 const tx = -4.2, tz = 4.2, rw = 5.4, rd = 5.4;
                 const dMat = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l1MetalDoor);
@@ -3520,7 +3552,7 @@
                 }
                 for (const r of alphaBaseData.ramps) {
                     if (player.pos.x >= r.minX && player.pos.x <= r.maxX &&
-                        player.pos.z >= r.minZ && player.pos.z <= r.maxZ) {
+                        player.pos.z >= r.minZ - 0.28 && player.pos.z <= r.maxZ + 0.28) {
                         const t = r.axis === 'z'
                             ? THREE.MathUtils.clamp((player.pos.z - r.minZ) / (r.maxZ - r.minZ), 0, 1)
                             : THREE.MathUtils.clamp((player.pos.x - r.minX) / (r.maxX - r.minX), 0, 1);
@@ -3998,7 +4030,17 @@
         function bindTouchControls() {
             const joyZone = document.getElementById('joystick-zone'), joyKnob = document.getElementById('joystick-knob');
             let joyTouchId = null; const maxR = 36;
-            const resetJoy = () => { joyTouchId = null; touchMove.x = 0; touchMove.z = 0; joyKnob.style.transform = 'translate(0px,0px)'; };
+            const resetJoy = (e) => {
+                if (joyTouchId === null) return;
+                if (e && e.changedTouches) {
+                    let matched = false;
+                    for (let i = 0; i < e.changedTouches.length; i++) {
+                        if (e.changedTouches[i].identifier === joyTouchId) { matched = true; break; }
+                    }
+                    if (!matched) return;
+                }
+                joyTouchId = null; touchMove.x = 0; touchMove.z = 0; joyKnob.style.transform = 'translate(0px,0px)';
+            };
             joyZone.addEventListener('touchstart', (e) => { enableTouchMode(); initAudio(); if (joyTouchId !== null) return; joyTouchId = e.changedTouches[0].identifier; e.preventDefault(); }, { passive: false });
             joyZone.addEventListener('touchmove', (e) => {
                 if (joyTouchId === null) return;
@@ -4024,14 +4066,28 @@
                     lastLookX = t.clientX; lastLookY = t.clientY; e.preventDefault(); break;
                 }
             }, { passive: false });
-            const endLook = () => { lookTouchId = null; };
+            const endLook = (e) => {
+                if (lookTouchId === null) return;
+                if (e && e.changedTouches) {
+                    for (let i = 0; i < e.changedTouches.length; i++) {
+                        if (e.changedTouches[i].identifier === lookTouchId) { lookTouchId = null; break; }
+                    }
+                } else {
+                    lookTouchId = null;
+                }
+            };
             wrap.addEventListener('touchend', endLook); wrap.addEventListener('touchcancel', endLook);
 
-            document.getElementById('m-btn-jump').addEventListener('touchstart', (e) => { enableTouchMode(); initAudio(); keys.space = true; e.preventDefault(); }, { passive: false });
-            document.getElementById('m-btn-jump').addEventListener('touchend', () => { keys.space = false; });
+            const btnJump = document.getElementById('m-btn-jump');
+            btnJump.addEventListener('touchstart', (e) => { enableTouchMode(); initAudio(); keys.space = true; e.preventDefault(); }, { passive: false });
+            btnJump.addEventListener('touchend', () => { keys.space = false; });
+            btnJump.addEventListener('touchcancel', () => { keys.space = false; });
             document.getElementById('m-btn-sprint').addEventListener('touchstart', (e) => { enableTouchMode(); initAudio(); keys.shift = !keys.shift; e.currentTarget.classList.toggle('active', keys.shift); e.preventDefault(); }, { passive: false });
-            document.getElementById('m-btn-crouch').addEventListener('touchstart', (e) => { enableTouchMode(); initAudio(); state.isCoveringEars = true; state.isCrouching = true; e.currentTarget.classList.add('active'); e.preventDefault(); }, { passive: false });
-            document.getElementById('m-btn-crouch').addEventListener('touchend', (e) => { state.isCoveringEars = false; state.isCrouching = false; e.currentTarget.classList.remove('active'); });
+            const btnCrouch = document.getElementById('m-btn-crouch');
+            btnCrouch.addEventListener('touchstart', (e) => { enableTouchMode(); initAudio(); state.isCoveringEars = true; state.isCrouching = true; e.currentTarget.classList.add('active'); e.preventDefault(); }, { passive: false });
+            const endCrouch = () => { state.isCoveringEars = false; state.isCrouching = false; btnCrouch.classList.remove('active'); };
+            btnCrouch.addEventListener('touchend', endCrouch);
+            btnCrouch.addEventListener('touchcancel', endCrouch);
             document.getElementById('m-btn-light').addEventListener('touchstart', (e) => { enableTouchMode(); initAudio(); config.flashlightOn = !config.flashlightOn; e.currentTarget.classList.toggle('active', config.flashlightOn); e.preventDefault(); }, { passive: false });
             document.getElementById('m-btn-shout').addEventListener('touchstart', (e) => { enableTouchMode(); initAudio(); if (state.shoutCooldown <= 0) { state.shoutTimer = 1.6; state.shoutCooldown = 4.5; playShoutSound(); showToast('发出威慑怒吼！', 1200); } e.preventDefault(); }, { passive: false });
             document.getElementById('m-btn-use').addEventListener('touchstart', (e) => { enableTouchMode(); initAudio(); useActiveItem(); e.preventDefault(); }, { passive: false });
