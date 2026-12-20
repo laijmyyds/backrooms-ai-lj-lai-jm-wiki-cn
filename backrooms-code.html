@@ -208,6 +208,7 @@
         #badge-dark { background: rgba(30, 30, 36, 0.88); color: #e2e8f0; }
         #badge-smoke { background: rgba(75, 75, 78, 0.9); color: #e5e7eb; }
         #badge-trap { background: rgba(120, 24, 24, 0.92); color: #fecaca; }
+        #badge-invert { background: rgba(245, 245, 245, 0.9); color: #09090b; }
 
         #hud-hotbar {
             position: fixed;
@@ -333,6 +334,15 @@
             opacity: 0;
             background: radial-gradient(circle, rgba(50, 50, 52, 0.2) 15%, rgba(28, 28, 30, 0.9) 95%);
             transition: opacity 0.3s ease;
+        }
+        #invert-vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 14;
+            opacity: 0;
+            transition: opacity 0.45s ease;
+            box-shadow: inset 0 0 120px rgba(255, 255, 255, 0.45);
         }
         #transition-veil {
             position: fixed;
@@ -613,6 +623,12 @@
             font-family: "Georgia", "Songti SC", serif;
             text-align: center;
         }
+        .modal-card.invert-style {
+            background: #f4f4f5;
+            color: #09090b;
+            border: 2px solid #18181b;
+            font-family: "Courier New", monospace;
+        }
         .modal-card.meg-style {
             background: #232111;
             border-color: #d8c86c;
@@ -645,7 +661,7 @@
             padding-bottom: 9px;
             border-bottom: 1px solid rgba(255, 255, 255, 0.14);
         }
-        .paper-style .modal-title { border-bottom-color: rgba(68, 54, 30, 0.25); }
+        .paper-style .modal-title, .invert-style .modal-title { border-bottom-color: rgba(24, 24, 27, 0.25); }
         .modal-body {
             white-space: pre-line;
             margin-bottom: 16px;
@@ -682,9 +698,9 @@
             color: #fee2e2;
             border-color: #fca5a5;
         }
-        .paper-style .m-action-btn {
-            background: #241d12;
-            color: #e2d7be;
+        .paper-style .m-action-btn, .invert-style .m-action-btn {
+            background: #18181b;
+            color: #f4f4f5;
             border: none;
         }
 
@@ -801,6 +817,7 @@
     <div id="damage-vignette"></div>
     <div id="agony-vignette"></div>
     <div id="smoke-vignette"></div>
+    <div id="invert-vignette"></div>
 
     <audio id="bgm-0" preload="none" loop><source src="https://lite.imagebed.pro/Level%201%20-%20Habitable%20Zone.mp3" type="audio/mpeg"></audio>
     <audio id="bgm-1" preload="none" loop><source src="https://lite.imagebed.pro/Level%201%20-%20Storage%20Hall.mp4" type="audio/mpeg"></audio>
@@ -827,6 +844,7 @@
     <div id="hud-top-right">
         <button type="button" class="hud-chip-btn" id="btn-open-inv">背包 [B]</button>
         <button type="button" class="hud-chip-btn" id="btn-open-pause">暂停 [Esc]</button>
+        <button type="button" class="hud-chip-btn" id="btn-open-dev">开发者 [F9]</button>
     </div>
 
     <div id="hud-vitals">
@@ -842,6 +860,7 @@
             <span class="s-badge" id="badge-bleed">割伤</span>
             <span class="s-badge" id="badge-smoke">浓烟</span>
             <span class="s-badge" id="badge-trap">锁死</span>
+            <span class="s-badge" id="badge-invert">颠倒</span>
         </div>
     </div>
 
@@ -852,7 +871,7 @@
     <div id="evp-subtitle"></div>
     <div id="interact-pill"></div>
     <div id="toast"></div>
-    <div id="bottom-hint">点击锁定视角 · WASD 移动 · Space 跳跃 · Shift 奔跑 · C 捂耳/潜行 · H 威慑 · F 手电 · T 线团 · B 背包 · 1-6 物品 · V 录像</div>
+    <div id="bottom-hint">点击锁定视角 · WASD 移动 · Space 跳跃 · Shift 奔跑 · C 捂耳/潜行 · H 威慑 · F 手电 · T 线团 · B 背包 · 1-6 物品 · V 录像 · F9 开发者</div>
 
     <div id="mobile-controls">
         <div id="joystick-zone"><div id="joystick-knob"></div></div>
@@ -899,6 +918,68 @@
         </div>
     </div>
 
+    <div id="dev-modal" class="modal-backdrop">
+        <div class="modal-card">
+            <h2 class="modal-title">开发者模式</h2>
+            <div id="dev-auth-view">
+                <div style="font-size:13px; color:#c8ba94; margin-bottom:10px;">请输入开发者口令以解锁控制台：</div>
+                <div style="display:flex; gap:8px;">
+                    <input type="password" id="dev-pass-input" placeholder="输入口令..." style="flex:1; padding:8px 12px; border-radius:9px; border:1px solid rgba(206,188,134,0.3); background:#0e0d0a; color:#efe3be; font-size:13px; outline:none; user-select:text; -webkit-user-select:text;">
+                    <button type="button" class="m-action-btn primary" id="btn-dev-auth">验证</button>
+                </div>
+                <div id="dev-auth-err" style="color:#f87171; font-size:12px; margin-top:8px; min-height:16px;"></div>
+            </div>
+            <div id="dev-panel-view" style="display:none;">
+                <div style="font-size:12px; color:#c8ba94; margin-bottom:8px;">常用功能</div>
+                <div class="modal-actions" style="margin-bottom:14px;">
+                    <button type="button" class="m-action-btn" id="btn-dev-god">无敌模式：关闭</button>
+                    <button type="button" class="m-action-btn danger" id="btn-dev-clear-ent">清除实体</button>
+                    <button type="button" class="m-action-btn success" id="btn-dev-heal">回满状态</button>
+                    <button type="button" class="m-action-btn primary" id="btn-dev-supplies">补给物资</button>
+                </div>
+                <div style="font-size:12px; color:#c8ba94; margin-bottom:8px;">传送 · Level 0（阈界）</div>
+                <div class="modal-actions" style="margin-bottom:12px;">
+                    <button type="button" class="m-action-btn" data-tp="l0_spawn">L0 起点</button>
+                    <button type="button" class="m-action-btn" data-tp="l0_manila">马尼拉房间</button>
+                    <button type="button" class="m-action-btn" data-tp="l0_agony">彼岸 · 痛楚</button>
+                </div>
+                <div style="font-size:12px; color:#c8ba94; margin-bottom:8px;">传送 · Level 1（宜居地带）</div>
+                <div class="modal-actions" style="margin-bottom:12px;">
+                    <button type="button" class="m-action-btn" data-tp="l1_spawn">L1 出生点</button>
+                    <button type="button" class="m-action-btn" data-tp="l1_alpha_1f">Alpha 基地 1F</button>
+                    <button type="button" class="m-action-btn" data-tp="l1_alpha_2f">Alpha 基地 2F</button>
+                    <button type="button" class="m-action-btn" data-tp="l1_alpha_3f">Alpha 基地 3F</button>
+                    <button type="button" class="m-action-btn" data-tp="l1_alpha_kat">Kat 办公室</button>
+                    <button type="button" class="m-action-btn" data-tp="l1_trader">B.N.T.G. 商人之家</button>
+                    <button type="button" class="m-action-btn" data-tp="l1_hippocrates">希波克拉底-1</button>
+                    <button type="button" class="m-action-btn" data-tp="l1_nomad">游牧营地</button>
+                    <button type="button" class="m-action-btn" data-tp="l1_speed">速切报名点</button>
+                    <button type="button" class="m-action-btn" data-tp="l1_paths">小径避难网络</button>
+                    <button type="button" class="m-action-btn" data-tp="l1_l2exit">Level 2 过渡带</button>
+                </div>
+                <div style="font-size:12px; color:#c8ba94; margin-bottom:8px;">传送 · Level 1.1 / 1.5</div>
+                <div class="modal-actions" style="margin-bottom:14px;">
+                    <button type="button" class="m-action-btn" data-tp="l11_s1">1.1 区域 1</button>
+                    <button type="button" class="m-action-btn" data-tp="l11_s2">1.1 区域 2</button>
+                    <button type="button" class="m-action-btn" data-tp="l11_jakob">Jakob 的小屋</button>
+                    <button type="button" class="m-action-btn" data-tp="l11_s3">1.1 区域 3</button>
+                    <button type="button" class="m-action-btn" data-tp="l11_s4">1.1 区域 4</button>
+                    <button type="button" class="m-action-btn" data-tp="l11_s5">1.1 光标</button>
+                    <button type="button" class="m-action-btn" data-tp="l15_entry">1.5 颠倒起点</button>
+                    <button type="button" class="m-action-btn" data-tp="l15_door">1.5 深处之门</button>
+                </div>
+                <div style="font-size:12px; color:#c8ba94; margin-bottom:8px;">传送 · Level 2（废弃公共带）</div>
+                <div class="modal-actions" style="margin-bottom:14px;">
+                    <button type="button" class="m-action-btn" data-tp="l2_spawn">L2 起点</button>
+                    <button type="button" class="m-action-btn" data-tp="l2_el3a">EL3A 终点站</button>
+                </div>
+            </div>
+            <div class="modal-actions" style="margin-top:12px;">
+                <button type="button" class="m-action-btn" id="btn-close-dev">关闭 [Esc]</button>
+            </div>
+        </div>
+    </div>
+
     <div id="end-screen">
         <div id="end-title"></div>
         <div id="end-desc"></div>
@@ -915,6 +996,7 @@
         const WALL_THICK = 0.28;
         const L0_CEIL_H = 3.2;
         const L1_CEIL_H = 4.1;
+        const L2_CEIL_H = 3.8;
         const LOAD_RADIUS = 1;
         const PLAYER_EYE_H = 1.62;
         const PLAYER_RADIUS = 0.36;
@@ -936,20 +1018,78 @@
         const PATHS_CELL = 6.2;
         const PATHS_H = 3.55;
 
+        const L11_OFFSET_X = -900;
+        const L11_OFFSET_Z = -900;
+        const L11_S1_END = 140;
+        const L11_S2_END = 320;
+        const L11_S3_END = 470;
+        const L11_S4_END = 560;
+        const L11_TOTAL_LEN = 600;
+        let l11Data = null;
+        let l11LightBeacon = null;
+
+        const L15_OFFSET_X = 1800;
+        const L15_OFFSET_Z = -1800;
+        const L15_TOTAL_LEN = 210;
+        let l15Data = null;
+
         const LEVEL_DEFS = {
             0: { id: 0, name: 'Level 0 · 阈界', ceilH: L0_CEIL_H, fogColor: 0x6d613b, fogDensity: 0.045 },
-            1: { id: 1, name: 'Level 1 · 宜居地带', ceilH: L1_CEIL_H, fogColor: 0x3b4046, fogDensity: 0.025 }
+            1: { id: 1, name: 'Level 1 · 宜居地带', ceilH: L1_CEIL_H, fogColor: 0x3b4046, fogDensity: 0.025 },
+            1.1: { id: 1.1, name: 'Level 1.1 · 腐败的走廊', ceilH: 3.6, fogColor: 0xc8d8e4, fogDensity: 0.026 },
+            1.5: { id: 1.5, name: 'Level 1.5 · 颠倒', ceilH: 3.5, fogColor: 0x050505, fogDensity: 0.042 },
+            2: { id: 2, name: 'Level 2 · 废弃公共带', ceilH: L2_CEIL_H, fogColor: 0x2a241e, fogDensity: 0.048 }
         };
+
+        const L15_LOGS = [
+            {
+                id: 'l15_log_1',
+                depth: 18,
+                title: 'Level 1.5 · 日志 1（含译文）',
+                body: '原文：\n“Lvl15索志1日探. ee\n给到条人个告不进假窗，是陷。阱个那户的入要，警一的这读\n我到地的界有天，里有口。出没这了两已边狱这来\n这只寂，有叫没脚声我己脚声没。有也步的自。步有，尖没静有里\n……”\n\n译文：\n“Level 1.5 探索，日志 1\n给读到这条的人一个警告，不要进入假的窗户，那是个陷阱。\n这里只有寂静，没有尖叫，没有脚步声。我自己的脚步声也没有。\n如果你能的话：帮帮我。”'
+            },
+            {
+                id: 'l15_log_2',
+                depth: 48,
+                title: 'Level 1.5 · 日志 2（已破译）',
+                body: '“我知道我的话都被打乱了，我会尽力改正那些错误，但我不敢保证。\n/.,.;\'8-0\'é 已经（未知）帮助我书写，但有些地方可能还是会颠倒过来。\n在日志 1 之后，没什么特别的事发生。请等待我在深入后的进一步更新。”'
+            },
+            {
+                id: 'l15_log_3',
+                depth: 82,
+                title: 'Level 1.5 · 日志 3',
+                body: '“这里的一切都是颠倒的，寂静在这里震耳欲聋。这里大部分都是黑的，墙壁是白的；荧光灯发出的不是光，而是黑暗。\n低语者越来越响……但是当接近时低语声会变轻，我因此知道它们在接近。\n如果有人看到这个了，不要靠近那些假的窗户。”'
+            },
+            {
+                id: 'l15_log_4',
+                depth: 118,
+                title: 'Level 1.5 · 日志 4',
+                body: '“我听不到他们了。我犯了很致命的错误。那些之前一直很响的低语声消失了，所以他们一定已经离我很近了……\n我伸向背后，摸到了一个阴冷、坚硬的实体就在我身边。我听到了最轻微的低语声：\n‘又一个给……孩子的母亲……’”'
+            },
+            {
+                id: 'l15_log_5',
+                depth: 152,
+                title: 'Level 1.5 · 日志 5',
+                body: '“有一个说话很含糊，不是低语。他在说‘她来……不……回来……走……’\n所有低语最后突然……停了。我看见了一扇门。\n可能这个层级也遵从着那种颠倒感，你越是想要离开就越无法离开，而唯一逃离的路就是更加深入。”'
+            },
+            {
+                id: 'l15_log_7',
+                depth: 184,
+                title: 'Level 1.5 · 日志 7（M.E.G. 警告）',
+                body: '“嗨，朋友们。对，就是我，我现在很好。不用担心，我已经不在 Level 1.5 里了。\n如果你们看到了假的窗户，进去，得到救赎。\n她会让你看到的。她会解放你。”\n\n[M.E.G. 报告]：u/Chaosraider98 已被确认为死亡。不要听从任何此人发送的信息。'
+            }
+        ];
 
         const config = {
             edgeDisplacement: true,
             flashlightOn: true,
             vhsOn: false,
             audioOn: true,
-            mouseSens: 1.0
+            mouseSens: 1.0,
+            godMode: false
         };
-
         let currentLevel = 0;
+        let devUnlocked = false;
 
         const inv = {
             almondWater: 0,
@@ -1048,7 +1188,12 @@
             warpCooldown: 0,
             lastShoutAt: -99,
             berryBlockTimer: 0,
-            swingAnim: 0
+            swingAnim: 0,
+            l15WhisperTimer: 0,
+            l15WhisperIdx: 0,
+            l15CameraRoll: 0,
+            entity36Addiction: 0,
+            entity36MemoryTimer: 0
         };
 
         const ZONE_NAMES = {
@@ -1108,7 +1253,29 @@
             hippocrates: '哥特段 · 希波克拉底-1',
             nomad: '天鹰段 · 游牧营地',
             speed: '天鹰段 · 速切报名点',
-            l2exit: '天鹰段 · Level 2 过渡带'
+            l2exit: '天鹰段 · Level 2 过渡带',
+            l11_s1: '区域 1 · 白墙蓝砖走廊',
+            l11_op1: '区域 1 · 前哨站 1',
+            l11_op2: '区域 1/2 · 前哨站 2',
+            l11_s2: '区域 2 · 故障倾斜带',
+            l11_op3: '区域 2 · 前哨站 3',
+            l11_jakob: '区域 2 · Jakob 的小屋（通道帮）',
+            l11_s3: '区域 3 · 消毒水暗廊',
+            l11_op4: '区域 3 · 前哨站 4',
+            l11_op5: '区域 3 · 前哨站 5（废弃）',
+            l11_s4: '区域 4 · 黑白故障死区',
+            l11_s5: '区域 5 · 光标',
+            l15_edge: '颠倒 · 假窗消逝处',
+            l15_hall: '颠倒 · 黑白走廊',
+            l15_deep: '颠倒 · 低语静默区',
+            l15_core: '颠倒 · 核心之门',
+            l2_tunnel: '废弃公共带 · 管道长廊',
+            l2_dark: '废弃公共带 · 断电暗区',
+            l2_track: '废弃公共带 · B.N.T.G. 窄轨铁道',
+            l2_el3a: '废弃公共带 · 办公区 EL3A 终点站',
+            l2_void: '废弃公共带 · 虚空门廊',
+            l2_machina: '废弃公共带 · 机巧子民遗迹',
+            l2_survivors: '废弃公共带 · 幸存者营地'
         };
 
         const EVP_LINES = [
@@ -1121,6 +1288,14 @@
             '“于此处，异世之物吞噬了我。”',
             '“故园……躲避黑暗，不要靠近。”',
             '“里外都被无尽的痛楚浸透。”'
+        ];
+
+        const L15_WHISPERS = [
+            '“她来……不……回来……走……”',
+            '“回来……不要离开……跟我们待在一起……”',
+            '“又一个给……孩子的母亲……”',
+            '“过来，孩子。妈妈爱你。”',
+            '“她不会让你走的……”'
         ];
 
         const GRAVE_RECORDS = [
@@ -1183,7 +1358,7 @@
         const sharedMats = {};
 
         let audioCtx = null;
-        let humGain = null, evpGain = null, l1DroneGain = null;
+        let humGain = null, evpGain = null, l1DroneGain = null, l15WhisperGain = null;
         let bgmEls = [];
         let bgmActiveIdx = -1;
         let pianoTimer = 0, toastTimer = null, lastGrayAmt = -1;
@@ -1199,6 +1374,9 @@
         const L1_FABLED_FOG = new THREE.Color(0x2c223c);
         const L1_DARK_FOG = new THREE.Color(0x060607);
         const PATHS_FOG_COL = new THREE.Color(0x27282b);
+        const L15_FOG_COL = new THREE.Color(0x050505);
+        const L2_FOG_COL = new THREE.Color(0x2a241e);
+        const L2_DARK_FOG_COL = new THREE.Color(0x090808);
 
         function hashString(str) {
             let h = 2166136261 >>> 0;
@@ -1233,6 +1411,581 @@
 
         function isInsideAlphaPad(wx, wz) {
             return Math.abs(wx - ALPHA_BASE_X) < ALPHA_PAD_X && Math.abs(wz - ALPHA_BASE_Z) < ALPHA_PAD_Z;
+        }
+
+        function disposeL15() {
+            if (!l15Data) return;
+            if (l15Data.customGeos) {
+                for (const g of l15Data.customGeos) g.dispose();
+            }
+            scene.remove(l15Data.group);
+            l15Data = null;
+        }
+
+        function buildL15() {
+            disposeL15();
+            const ox = L15_OFFSET_X, oz = L15_OFFSET_Z;
+            const group = new THREE.Group();
+            group.position.set(ox, 0, oz);
+            const walls = [], logs = [], darkBeams = [], customGeos = [];
+
+            const w = 4.6, h = 3.5;
+            const invWallTex = makeCanvasTex(256, (ctx, s) => {
+                ctx.fillStyle = '#e8e8e8'; ctx.fillRect(0, 0, s, s);
+                ctx.strokeStyle = 'rgba(20,20,20,0.22)'; ctx.lineWidth = 2;
+                for (let y = 0; y < s; y += 32) {
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(s, y); ctx.stroke();
+                }
+                for (let x = 0; x < s; x += 64) {
+                    ctx.fillStyle = 'rgba(0,0,0,0.06)';
+                    ctx.fillRect(x, 0, 2, s);
+                }
+                for (let i = 0; i < 420; i++) {
+                    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.2)';
+                    ctx.fillRect(Math.random() * s, Math.random() * s, 3, 3);
+                }
+            });
+            const invFloorTex = makeCanvasTex(256, (ctx, s) => {
+                ctx.fillStyle = '#0c0c0c'; ctx.fillRect(0, 0, s, s);
+                ctx.strokeStyle = 'rgba(235,235,235,0.2)'; ctx.lineWidth = 2;
+                for (let p = 0; p <= s; p += 64) {
+                    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, s); ctx.moveTo(0, p); ctx.lineTo(s, p); ctx.stroke();
+                }
+            });
+
+            const matWall = new THREE.MeshBasicMaterial({ map: invWallTex });
+            const matFloor = new THREE.MeshStandardMaterial({ map: invFloorTex, roughness: 0.72, metalness: 0.15 });
+            const matCeil = new THREE.MeshBasicMaterial({ color: 0x050505 });
+            const matDarkLamp = new THREE.MeshBasicMaterial({ color: 0x000000 });
+            const matLampHalo = new THREE.MeshBasicMaterial({ color: 0xf4f4f5 });
+            const matLog = new THREE.MeshBasicMaterial({ color: 0xf5f5f5 });
+            const matBeam = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide });
+            const matDoorFrame = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const matDoorVoid = new THREE.MeshBasicMaterial({ color: 0x020202 });
+
+            const addW = (lx, lz, ww, dd, hh, yb, mat, coll = true) => {
+                const m = new THREE.Mesh(sharedGeos.unitBox, mat);
+                m.scale.set(ww, hh, dd);
+                m.position.set(lx, yb + hh / 2, lz);
+                group.add(m);
+                if (coll) {
+                    walls.push({
+                        minX: ox + lx - ww / 2, maxX: ox + lx + ww / 2,
+                        minZ: oz + lz - dd / 2, maxZ: oz + lz + dd / 2,
+                        minY: yb, maxY: yb + hh
+                    });
+                }
+                return m;
+            };
+
+            const segLen = 10;
+            for (let i = 0; i < L15_TOTAL_LEN / segLen; i++) {
+                const dm = i * segLen + segLen / 2;
+                const lz = -dm;
+
+                const fGeo = createTiledPlaneGeo(w + 0.4, segLen + 0.1, 2.3);
+                customGeos.push(fGeo);
+                const fl = new THREE.Mesh(fGeo, matFloor);
+                fl.rotation.x = -Math.PI / 2;
+                fl.position.set(0, 0, lz);
+                group.add(fl);
+
+                const cl = new THREE.Mesh(sharedGeos.plane, matCeil);
+                cl.rotation.x = Math.PI / 2;
+                cl.scale.set(w + 0.4, segLen + 0.1, 1);
+                cl.position.set(0, h, lz);
+                group.add(cl);
+
+                const wGeo = createTiledBoxGeo(0.28, h, segLen + 0.1, 2.4, 2.4);
+                customGeos.push(wGeo);
+                const wl = new THREE.Mesh(wGeo, matWall);
+                wl.position.set(-w / 2 - 0.14, h / 2, lz);
+                group.add(wl);
+                walls.push({ minX: ox - w / 2 - 0.28, maxX: ox - w / 2, minZ: oz + lz - segLen / 2, maxZ: oz + lz + segLen / 2, minY: 0, maxY: h });
+
+                const wr = new THREE.Mesh(wGeo, matWall);
+                wr.position.set(w / 2 + 0.14, h / 2, lz);
+                group.add(wr);
+                walls.push({ minX: ox + w / 2, maxX: ox + w / 2 + 0.28, minZ: oz + lz - segLen / 2, maxZ: oz + lz + segLen / 2, minY: 0, maxY: h });
+
+                const halo = new THREE.Mesh(sharedGeos.plane, matLampHalo);
+                halo.rotation.x = Math.PI / 2;
+                halo.scale.set(1.9, 0.72, 1);
+                halo.position.set(0, h - 0.02, lz);
+                group.add(halo);
+
+                const tube = new THREE.Mesh(sharedGeos.plane, matDarkLamp);
+                tube.rotation.x = Math.PI / 2;
+                tube.scale.set(1.5, 0.42, 1);
+                tube.position.set(0, h - 0.03, lz);
+                group.add(tube);
+
+                if (i % 2 === 1) {
+                    const beam = new THREE.Mesh(sharedGeos.cone, matBeam);
+                    beam.scale.set(3.8, 6.0, 3.8);
+                    beam.position.set(0, h / 2, lz);
+                    group.add(beam);
+                    darkBeams.push(beam);
+                }
+
+                if (i % 3 === 1 && i < 16) {
+                    const pSide = i % 2 === 0 ? -1 : 1;
+                    addW(pSide * (w / 2 - 0.26), lz, 0.52, 0.52, h, 0, matCeil, true);
+                }
+            }
+
+            addW(0, 0.2, w + 0.8, 0.4, h, 0, matWall, true);
+            const ghostWin = new THREE.Mesh(sharedGeos.plane, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.14 }));
+            ghostWin.scale.set(1.4, 1.8, 1);
+            ghostWin.position.set(0, 1.65, -0.02);
+            group.add(ghostWin);
+
+            const doorZ = -(L15_TOTAL_LEN - 4);
+            addW(0, doorZ - 0.35, w + 0.8, 0.4, h, 0, matWall, true);
+            addW(0, doorZ, 1.95, 0.16, 2.75, 0, matDoorFrame, false);
+            const doorVoid = new THREE.Mesh(sharedGeos.plane, matDoorVoid);
+            doorVoid.scale.set(1.62, 2.58, 1);
+            doorVoid.position.set(0, 1.29, doorZ + 0.1);
+            group.add(doorVoid);
+            const doorGlow = new THREE.PointLight(0xffffff, 1.5, 16);
+            doorGlow.position.set(0, 2.1, doorZ + 2.2);
+            group.add(doorGlow);
+
+            L15_LOGS.forEach((lg, idx) => {
+                const lx = (idx % 2 === 0 ? -1.45 : 1.45);
+                const lz = -lg.depth;
+                const mesh = new THREE.Mesh(sharedGeos.unitBox, matLog);
+                mesh.scale.set(0.42, 0.04, 0.54);
+                mesh.position.set(lx, 0.04, lz);
+                mesh.rotation.y = (idx % 2 === 0 ? 0.25 : -0.3);
+                group.add(mesh);
+                logs.push({
+                    id: lg.id,
+                    title: lg.title,
+                    body: lg.body,
+                    pos: new THREE.Vector3(ox + lx, 0.5, oz + lz),
+                    mesh
+                });
+            });
+
+            scene.add(group);
+            l15Data = {
+                group, walls, logs, darkBeams, customGeos,
+                doorPos: new THREE.Vector3(ox, 1.2, oz + doorZ + 0.6),
+                whisperAnchorZ: oz - 165
+            };
+        }
+
+        function transitionToL15() {
+            if (state.transitioning || currentLevel === 1.5) return;
+            state.transitioning = true;
+            const veil = document.getElementById('transition-veil');
+            document.getElementById('transition-title').textContent = '窗户关闭并消失了';
+            document.getElementById('transition-sub').textContent = '黑白颠倒，荧光灯正洒下漆黑……';
+            veil.style.opacity = '1';
+            setTimeout(() => {
+                for (const key of Array.from(activeChunks.keys())) unloadChunk(key);
+                disposeAlphaBase();
+                disposePathsNetwork();
+                disposeL11();
+                clearEntities();
+                for (const ym of yarnMarkers) scene.remove(ym);
+                yarnMarkers.length = 0;
+
+                currentLevel = 1.5;
+                state.inPaths = false;
+                state.inTunnel = false;
+                state.inAlphaBase = false;
+                state.inSafeBase = false;
+                state.inManilaInterior = false;
+                state.inAgony = false;
+                state.currentZone = 'l15_edge';
+                state.l15WhisperTimer = 2.0;
+                state.l15WhisperIdx = 0;
+                buildL15();
+                player.pos.set(L15_OFFSET_X, 0, L15_OFFSET_Z - 3.0);
+                player.vel.set(0, 0, 0);
+                player.targetYaw = 0; player.currentYaw = 0;
+                player.targetPitch = 0; player.currentPitch = 0;
+                scene.fog.color.copy(L15_FOG_COL);
+                scene.background.copy(L15_FOG_COL);
+                scene.fog.density = LEVEL_DEFS[1.5].fogDensity;
+                document.getElementById('canvas-wrap').style.filter = 'contrast(118%)';
+                updateHUD(true);
+                setTimeout(() => {
+                    veil.style.opacity = '0';
+                    state.transitioning = false;
+                    showToast('身后的假窗户消失了。这里没有嗡鸣声……只有远处的低语。', 3600);
+                }, 420);
+            }, 420);
+        }
+
+        function getL11Sector(depth) {
+            if (depth < L11_S1_END) return 1;
+            if (depth < L11_S2_END) return 2;
+            if (depth < L11_S3_END) return 3;
+            if (depth < L11_S4_END) return 4;
+            return 5;
+        }
+
+        function getL11FloorY(depth) {
+            const sec = getL11Sector(depth);
+            if (sec === 2) return Math.sin(depth * 0.045) * 1.45 + Math.cos(depth * 0.018) * 0.65;
+            if (sec === 4) return Math.sin(depth * 0.14) * 1.9;
+            return 0;
+        }
+
+        function getL11Width(depth) {
+            const sec = getL11Sector(depth);
+            if (sec === 1) return (depth >= L11_S1_END - 20) ? 7.2 : 4.2;
+            if (sec === 2) return 4.6 + Math.sin(depth * 0.08) * 1.1;
+            if (sec === 3) return 4.8 + Math.cos(depth * 0.09) * 1.6;
+            if (sec === 4) return 6.4;
+            return 8.0;
+        }
+
+        function disposeL11() {
+            if (!l11Data) return;
+            if (l11Data.customGeos) {
+                for (const g of l11Data.customGeos) g.dispose();
+            }
+            scene.remove(l11Data.group);
+            l11Data = null;
+            l11LightBeacon = null;
+        }
+
+        function buildL11() {
+            disposeL11();
+            const ox = L11_OFFSET_X, oz = L11_OFFSET_Z;
+            const group = new THREE.Group();
+            group.position.set(ox, 0, oz);
+            const walls = [], crates = [], npcs = [], pickups = [], notes = [], customGeos = [];
+
+            const s1WallTex = makeCanvasTex(256, (ctx, s) => {
+                ctx.fillStyle = '#e6ecf2'; ctx.fillRect(0, 0, s, s);
+                ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 3;
+                for (let row = 0; row < 8; row++) {
+                    const y = row * 32, off = (row % 2) * 32;
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(s, y); ctx.stroke();
+                    for (let x = off; x < s; x += 64) {
+                        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 32); ctx.stroke();
+                    }
+                }
+                for (let i = 0; i < 600; i++) {
+                    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(148,163,184,0.12)' : 'rgba(255,255,255,0.18)';
+                    ctx.fillRect(Math.random() * s, Math.random() * s, 2, 2);
+                }
+            });
+            const s1FloorTex = makeCanvasTex(256, (ctx, s) => {
+                ctx.fillStyle = '#2563a8'; ctx.fillRect(0, 0, s, s);
+                ctx.strokeStyle = '#1e3a5f'; ctx.lineWidth = 4;
+                for (let p = 0; p <= s; p += 64) {
+                    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, s); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(s, p); ctx.stroke();
+                }
+                for (let r = 0; r < 4; r++) {
+                    for (let c = 0; c < 4; c++) {
+                        ctx.fillStyle = (r + c) % 2 === 0 ? 'rgba(96,165,250,0.12)' : 'rgba(15,23,42,0.08)';
+                        ctx.fillRect(c * 64 + 4, r * 64 + 4, 56, 56);
+                    }
+                }
+            });
+            const s2WallTex = makeCanvasTex(256, (ctx, s) => {
+                ctx.fillStyle = '#9f7f94'; ctx.fillRect(0, 0, s, s);
+                ctx.strokeStyle = '#6b4e63'; ctx.lineWidth = 3;
+                for (let row = 0; row < 8; row++) {
+                    const y = row * 32, off = (row % 2) * 32;
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(s, y); ctx.stroke();
+                    for (let x = off; x < s; x += 64) {
+                        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 32); ctx.stroke();
+                    }
+                }
+                ctx.fillStyle = 'rgba(244,114,182,0.18)';
+                ctx.fillRect(0, s * 0.42, s, 8);
+            });
+            const s2FloorTex = makeCanvasTex(256, (ctx, s) => {
+                ctx.fillStyle = '#434190'; ctx.fillRect(0, 0, s, s);
+                ctx.strokeStyle = '#2d2a66'; ctx.lineWidth = 4;
+                for (let p = 0; p <= s; p += 64) {
+                    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, s); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(s, p); ctx.stroke();
+                }
+            });
+            const bwCheckerTex = makeCanvasTex(256, (ctx, s) => {
+                const step = 64;
+                for (let r = 0; r < 4; r++) {
+                    for (let c = 0; c < 4; c++) {
+                        ctx.fillStyle = (r + c) % 2 === 0 ? '#f4f4f5' : '#09090b';
+                        ctx.fillRect(c * step, r * step, step, step);
+                    }
+                }
+            });
+
+            const matS1Wall = new THREE.MeshStandardMaterial({ map: s1WallTex, roughness: 0.85 });
+            const matS1Floor = new THREE.MeshStandardMaterial({ map: s1FloorTex, roughness: 0.55, metalness: 0.08 });
+            const matS1Ceil = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.9 });
+            const matS1Base = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.7 });
+            const matS2Wall = new THREE.MeshStandardMaterial({ map: s2WallTex, roughness: 0.9 });
+            const matS2Floor = new THREE.MeshStandardMaterial({ map: s2FloorTex, roughness: 0.72 });
+            const matS3Wall = new THREE.MeshStandardMaterial({ color: 0x1a202c, roughness: 0.95 });
+            const matS3Floor = new THREE.MeshStandardMaterial({ color: 0x171c26, roughness: 0.9 });
+            const matBwChecker = new THREE.MeshStandardMaterial({ map: bwCheckerTex, roughness: 0.6 });
+            const matBwWhite = new THREE.MeshStandardMaterial({ color: 0xf4f4f5, roughness: 0.5 });
+            const matBwBlack = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.8 });
+            const matLightSpot = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const matBeacon = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+            const matSignEnter = new THREE.MeshBasicMaterial({ map: makeAlphaSign('LEVEL 1.1', '腐败的走廊 · 返回 Level 1', '#1e3a5f', '#7dd3fc') });
+            const matSignS2Mark = new THREE.MeshBasicMaterial({ map: makeSignTexture('?? ??', '#2d1e2f', '#f472b6', '未知标记') });
+            const matSignS4 = new THREE.MeshBasicMaterial({ map: makeAlphaSign('警告 · 封锁区', '前方区域 4 · 切勿越过', '#5c1414', '#fca5a5') });
+
+            const addW = (lx, lz, w, d, h, yBase, mat, coll = true) => {
+                const isTiled = (mat === matS1Wall || mat === matS2Wall || mat === matBwChecker);
+                let m;
+                if (isTiled) {
+                    const geo = createTiledBoxGeo(w, h, d, 2.4, 2.4);
+                    customGeos.push(geo);
+                    m = new THREE.Mesh(geo, mat);
+                } else {
+                    m = new THREE.Mesh(sharedGeos.unitBox, mat);
+                    m.scale.set(w, h, d);
+                }
+                m.position.set(lx, yBase + h / 2, lz);
+                group.add(m);
+                if (coll) {
+                    walls.push({
+                        minX: ox + lx - w / 2, maxX: ox + lx + w / 2,
+                        minZ: oz + lz - d / 2, maxZ: oz + lz + d / 2,
+                        minY: yBase, maxY: yBase + h
+                    });
+                }
+                return m;
+            };
+            const addCrateL11 = (id, lx, lz, yBase, sec) => {
+                if (openedIds.has(id)) return;
+                const mesh = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l1Crate);
+                mesh.scale.set(0.95, 0.82, 0.95);
+                mesh.position.set(lx, yBase + 0.41, lz);
+                group.add(mesh);
+                const col = { minX: ox + lx - 0.48, maxX: ox + lx + 0.48, minZ: oz + lz - 0.48, maxZ: oz + lz + 0.48, minY: yBase, maxY: yBase + 1.0 };
+                walls.push(col);
+                crates.push({ id, mesh, col, pos: new THREE.Vector3(ox + lx, yBase + 0.55, oz + lz), opened: false, sector: sec === 2 ? 'gilded' : 'aquila' });
+            };
+            const addNpcL11 = (id, name, role, lx, lz, yBase, jacket, accent, handler) => {
+                const mesh = createNpcMesh(jacket, accent, false);
+                mesh.position.set(lx, yBase, lz);
+                group.add(mesh);
+                walls.push({ minX: ox + lx - 0.3, maxX: ox + lx + 0.3, minZ: oz + lz - 0.3, maxZ: oz + lz + 0.3, minY: yBase, maxY: yBase + 1.9 });
+                npcs.push({ id, name, role, pos: new THREE.Vector3(ox + lx, yBase + 1.25, oz + lz), mesh, handler });
+            };
+
+            const segLen = 10;
+            let prevEndY = 0;
+            let prevEndH = 3.2;
+            let prevEndW = getL11Width(0);
+            for (let i = 0; i < L11_TOTAL_LEN / segLen; i++) {
+                const d0 = i * segLen;
+                const dm = d0 + segLen / 2;
+                const d1 = d0 + segLen;
+                const sec = getL11Sector(dm);
+                const w = getL11Width(dm);
+                const y0 = getL11FloorY(d0);
+                const y1 = getL11FloorY(d1);
+                const h = sec === 3 ? 6.2 : (sec === 1 ? 3.2 : 3.8);
+                const fMat = sec === 1 ? matS1Floor : (sec === 2 ? matS2Floor : (sec === 3 ? matS3Floor : matBwChecker));
+                const wMat = sec === 1 ? matS1Wall : (sec === 2 ? matS2Wall : (sec === 3 ? matS3Wall : matBwChecker));
+                const cMat = sec === 1 ? matS1Ceil : (sec === 3 ? matS3Wall : wMat);
+                const lz = -dm;
+
+                const fGeo = createTiledPlaneGeo(w + 0.4, segLen + 0.25, 2.2);
+                customGeos.push(fGeo);
+                const fl = new THREE.Mesh(fGeo, fMat);
+                fl.rotation.order = 'YXZ';
+                fl.rotation.x = -Math.PI / 2 + Math.atan2(y1 - y0, segLen);
+                fl.position.set(0, (y0 + y1) * 0.5, lz);
+                group.add(fl);
+
+                const cl = new THREE.Mesh(sharedGeos.plane, cMat);
+                cl.rotation.x = Math.PI / 2;
+                cl.scale.set(w + 0.4, segLen + 0.25, 1);
+                cl.position.set(0, y0 + h, lz);
+                group.add(cl);
+
+                addW(-w / 2 - 0.15, lz, 0.3, segLen + 0.25, h, y0, wMat, sec !== 4);
+                addW(w / 2 + 0.15, lz, 0.3, segLen + 0.25, h, y0, wMat, sec !== 4);
+
+                if (sec === 1) {
+                    addW(-w / 2 + 0.02, lz, 0.08, segLen + 0.2, 0.18, y0, matS1Base, false);
+                    addW(w / 2 - 0.02, lz, 0.08, segLen + 0.2, 0.18, y0, matS1Base, false);
+                    if (i % 2 === 0) {
+                        const lp = new THREE.Mesh(sharedGeos.lamp, sharedMats.l1LampTube);
+                        lp.rotation.x = Math.PI / 2; lp.position.set(0, y0 + h - 0.03, lz); group.add(lp);
+                    }
+                    if (i % 3 === 1 && d0 > 18) addCrateL11(`l11_c_${i}_a`, (i % 2 === 0 ? -1.1 : 1.1), lz, y0, 1);
+                    if (i % 4 === 2) {
+                        const p = new THREE.Mesh(sharedGeos.pipeLong, sharedMats.l1PipeGray);
+                        p.rotation.z = Math.PI / 2; p.scale.set(1, w / CHUNK_SIZE, 1);
+                        p.position.set(0, y0 + h - 0.25, lz); group.add(p);
+                    }
+                } else if (sec === 2) {
+                    if (i % 2 === 0) {
+                        const p = new THREE.Mesh(sharedGeos.pipeThick, sharedMats.l1PipeRed);
+                        p.rotation.x = Math.PI / 2; p.scale.set(0.8, 0.32, 0.8);
+                        p.position.set((i % 4 === 0 ? -1 : 1) * (w / 2 - 0.7), y0 + 1.4, lz); group.add(p);
+                    }
+                    if (i % 3 === 0) {
+                        const mk = new THREE.Mesh(sharedGeos.plane, matSignS2Mark);
+                        mk.scale.set(1.5, 0.9, 1); mk.position.set(-w / 2 + 0.05, y0 + 1.7, lz); mk.rotation.y = Math.PI / 2; group.add(mk);
+                    }
+                    if (i % 3 === 2) addCrateL11(`l11_c_${i}_b`, (i % 2 === 0 ? -1.2 : 1.2), lz, y0, 2);
+                } else if (sec === 3) {
+                    if (i % 3 === 0) {
+                        const spot = new THREE.Mesh(sharedGeos.manilaLamp, matLightSpot);
+                        spot.rotation.x = Math.PI / 2; spot.position.set(0, y0 + h - 0.04, lz); group.add(spot);
+                        const pl = new THREE.PointLight(0xffffff, 1.35, 16); pl.position.set(0, y0 + h - 0.5, lz); group.add(pl);
+                    }
+                } else if (sec === 4) {
+                    for (let k = 0; k < 3; k++) {
+                        const blk = new THREE.Mesh(sharedGeos.unitBox, k % 2 === 0 ? matBwWhite : matBwBlack);
+                        blk.scale.set(0.7, 0.7, 0.7);
+                        blk.position.set((Math.sin(i * 3 + k) * 2.2), y0 + 1.2 + (k * 0.9), lz + (k - 1) * 4);
+                        group.add(blk);
+                    }
+                }
+
+                if (i > 0 && (prevEndY !== y0 || prevEndH !== h || Math.abs(prevEndW - w) > 0.2)) {
+                    const seamZ = -d0;
+                    const maxW = Math.max(prevEndW, w) + 0.6;
+                    const minY = Math.min(prevEndY, y0) - 2.4;
+                    const maxTopY = Math.max(prevEndY + prevEndH, y0 + h) + 0.3;
+                    const riserH = Math.max(0.4, (y0 - prevEndY) + 2.4);
+                    addW(0, seamZ, maxW, 0.36, riserH, prevEndY - 2.4, wMat, true);
+                    const capH = Math.max(0.4, maxTopY - (y0 + h));
+                    addW(0, seamZ, maxW, 0.36, capH, y0 + h - 0.1, cMat, false);
+                    const sideDiff = Math.abs(prevEndW - w) * 0.5 + 0.35;
+                    const sideX = (Math.min(prevEndW, w) * 0.5) + sideDiff * 0.5;
+                    [-1, 1].forEach(s => {
+                        addW(s * sideX, seamZ, sideDiff, 0.4, maxTopY - minY, minY, wMat, true);
+                    });
+                    if (Math.abs(y0 - prevEndY) > 0.08) {
+                        const bridgeLen = Math.hypot(segLen, y0 - prevEndY);
+                        const bridgeGeo = createTiledPlaneGeo(Math.min(prevEndW, w) + 0.3, bridgeLen, 2.2);
+                        customGeos.push(bridgeGeo);
+                        const bridge = new THREE.Mesh(bridgeGeo, fMat);
+                        bridge.rotation.order = 'YXZ';
+                        bridge.rotation.x = -Math.PI / 2 + Math.atan2(y0 - prevEndY, segLen);
+                        bridge.position.set(0, (prevEndY + y0) * 0.5, seamZ + segLen * 0.5);
+                        group.add(bridge);
+                    }
+                }
+                prevEndY = y1;
+                prevEndH = h;
+                prevEndW = w;
+            }
+
+            addW(0, 0.15, 5.2, 0.35, 3.3, 0, matS1Wall, true);
+            const backDoor = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l1MetalDoor);
+            backDoor.scale.set(1.8, 2.5, 0.12);
+            backDoor.position.set(0, 1.25, -0.06);
+            group.add(backDoor);
+            const sEnter = new THREE.Mesh(sharedGeos.plane, matSignEnter);
+            sEnter.scale.set(2.4, 0.9, 1);
+            sEnter.position.set(0, 2.75, -0.08);
+            group.add(sEnter);
+
+            addW(0, -L11_TOTAL_LEN - 0.2, 9.0, 0.4, 4.5, 0, matBwWhite, true);
+
+            addNpcL11('l11_op1_meg', 'M.E.G. 走廊小队哨兵', '区域 1 · 前哨站 1', -1.25, -16, 0, 0xd8c35f, 0xfff5a6, () => {
+                openNoteModal('前哨站 1 · M.E.G. 走廊小队', '“欢迎来到 Level 1.1！前面是白墙蓝砖的区域 1，补给还算充足。一旦过了前哨站 2 进入区域 2，地面会倾斜、管道会挡路，千万留意脚下。”', 'meg-style', [
+                    { label: '领取前哨站补给（口粮 ×1）', cls: 'success', onClick: () => {
+                        if (talkedNpcs.has('l11_op1_gift')) { showToast('你已经领过补给了。', 1600); return; }
+                        talkedNpcs.add('l11_op1_gift'); inv.ration++; updateHUD(true); playPickupSound(); showToast('获得罐装口粮 ×1！', 1800); closeAllModals();
+                    }}
+                ]);
+            });
+            addW(-1.55, -18, 0.9, 1.6, 1.8, 0, sharedMats.manilaWood, true);
+
+            addW(-2.6, -L11_S1_END + 10, 1.4, 2.4, 0.85, 0, sharedMats.l1Crate, true);
+            addNpcL11('l11_op2_trader', '前哨站 2 · 管理员', '区域 1/2 连接处', 2.4, -L11_S1_END + 12, 0, 0x4b634e, 0xe8e7d5, () => {
+                openNoteModal('前哨站 2 · 稳定枢纽', '“这是 Level 1.1 最后一个足够稳定的前哨站，内有 16 床宿舍和交易大厅。再往前就是区域 2，记住——不要在走廊里单独过夜。”', 'meg-style', [
+                    { label: '休息恢复体力与理智', cls: 'success', onClick: () => {
+                        state.stamina = 100; state.sanity = Math.min(100, state.sanity + 25); state.hp = Math.min(100, state.hp + 15);
+                        playPickupSound(); showToast('在前哨站 2 稍作休整，状态已恢复。', 2000); closeAllModals();
+                    }}
+                ]);
+            });
+
+            const op3Z = -215;
+            const op3Y = getL11FloorY(-op3Z);
+            addW(-1.3, op3Z, 0.9, 2.8, 1.8, op3Y, sharedMats.l1Steel, true);
+            addCrateL11('l11_op3_crate', 1.1, op3Z, op3Y, 2);
+
+            const jakobZ = -(L11_S2_END - 14);
+            const jakobY = getL11FloorY(-jakobZ);
+            addW(-2.8, jakobZ, 2.2, 3.6, 2.4, jakobY, sharedMats.manilaWood, true);
+            addNpcL11('l11_blade', '刀锋（Miles Mason）', '通道帮首领 · Jakob的小屋', 2.0, jakobZ, jakobY, 0x4a2520, 0xf87171, () => {
+                openNoteModal('Jakob 的小屋 · 通道帮总部', '“站住！别告诉我你是 M.E.G. 派来的狗。前面就是区域 3 了——只要不亮出总署的徽章，我们可以做点交易。”', 'grave-style', [
+                    { label: '1 废品 → 杏仁水 ×1', cls: inv.scrap >= 1 ? 'primary' : '', onClick: () => {
+                        if (inv.scrap < 1) { showToast('废品零件不足。', 1500); return; }
+                        inv.scrap--; inv.almondWater++; updateHUD(true); playPickupSound(); showToast('交易完成：密封杏仁水 ×1。', 1800); closeAllModals();
+                    }},
+                    { label: '查看通道帮第四次探险日志', onClick: () => {
+                        addJournal('l11_gang_log', '通道帮手写日志（回收）', '2021年2月：刀锋率队穿越区域3，在区域4入口目睹凭空出现且外形变异的实体，并在远处看见一道令人狂热的“光”。');
+                        openNoteModal('通道帮探险日志', '“区域 4 的走廊像游乐园一样旋转扭曲……我们在入口处看到一只长着死亡飞蛾翅膀的窃皮者，还有远处的白光。”', 'paper-style');
+                    }}
+                ]);
+            });
+
+            const op4Z = -385;
+            const op4Y = getL11FloorY(-op4Z);
+            addCrateL11('l11_op4_box', 0, op4Z, op4Y, 3);
+
+            const op5Z = -(L11_S3_END - 20);
+            const op5Y = getL11FloorY(-op5Z);
+            addW(1.2, op5Z, 1.2, 1.2, 0.9, op5Y, sharedMats.l1Rubber, true);
+            const warnSign = new THREE.Mesh(sharedGeos.plane, matSignS4);
+            warnSign.scale.set(3.4, 1.35, 1); warnSign.position.set(0, op5Y + 2.5, -(L11_S3_END - 4)); group.add(warnSign);
+
+            l11LightBeacon = new THREE.Mesh(new THREE.SphereGeometry(2.6, 18, 14), matBeacon);
+            l11LightBeacon.position.set(0, 2.2, -(L11_TOTAL_LEN - 8));
+            group.add(l11LightBeacon);
+            const beaconLight = new THREE.PointLight(0xffffff, 2.5, 42);
+            beaconLight.position.set(0, 2.4, -(L11_TOTAL_LEN - 10));
+            group.add(beaconLight);
+
+            scene.add(group);
+            l11Data = { group, walls, crates, npcs, pickups, notes, customGeos, exitPos: new THREE.Vector3(ox, 1.1, oz - 0.8) };
+        }
+
+        function transitionToL11() {
+            if (state.transitioning || currentLevel === 1.1) return;
+            state.transitioning = true;
+            const veil = document.getElementById('transition-veil');
+            document.getElementById('transition-title').textContent = '进入 Level 1.1 · 腐败的走廊';
+            document.getElementById('transition-sub').textContent = '白墙与蓝砖向无尽深处笔直延伸……';
+            veil.style.opacity = '1';
+            setTimeout(() => {
+                for (const key of Array.from(activeChunks.keys())) unloadChunk(key);
+                disposeAlphaBase();
+                disposePathsNetwork();
+                disposeL15();
+                clearEntities();
+                currentLevel = 1.1;
+                state.inPaths = false;
+                state.inTunnel = false;
+                state.inAlphaBase = false;
+                state.inSafeBase = false;
+                state.currentZone = 'l11_s1';
+                buildL11();
+                player.pos.set(L11_OFFSET_X, 0, L11_OFFSET_Z - 3.5);
+                player.vel.set(0, 0, 0);
+                player.targetYaw = 0; player.currentYaw = 0;
+                scene.fog.color.setHex(LEVEL_DEFS[1.1].fogColor);
+                scene.background.setHex(LEVEL_DEFS[1.1].fogColor);
+                scene.fog.density = LEVEL_DEFS[1.1].fogDensity;
+                document.getElementById('canvas-wrap').style.filter = 'none';
+                updateHUD(true);
+                setTimeout(() => { veil.style.opacity = '0'; state.transitioning = false; showToast('已进入 Level 1.1。身后是返回 Level 1 的入口，前方通往未知的区域。', 3400); }, 380);
+            }, 400);
         }
 
         function getL0ChunkType(cx, cz, rev) {
@@ -1388,6 +2141,394 @@
             if (n < 0.74) return 'gothic';
             if (n < 0.87) return 'ouroboros';
             return 'garden';
+        }
+
+        function getL2ChunkType(cx, cz) {
+            if (cx === 0 && cz === 0) return 'l2_tunnel';
+            if (cx === 0 && cz === -3) return 'l2_el3a';
+            if (cx === 2 && cz === -1) return 'l2_survivors';
+            if (cx === -2 && cz === -2) return 'l2_machina';
+            if (cx === 0 && cz >= -2 && cz <= -1) return 'l2_track';
+            const r = hash2D(cx, cz, 222221);
+            if (r < 0.16) return 'l2_dark';
+            if (r < 0.28) return 'l2_track';
+            if (r < 0.36) return 'l2_machina';
+            if (r < 0.42) return 'l2_void';
+            return 'l2_tunnel';
+        }
+
+        function getL2Connections(cx, cz) {
+            const type = getL2ChunkType(cx, cz);
+            const hEdge = (ax, az) => hash2D(ax, az, 90211) < 0.72;
+            const vEdge = (ax, az) => hash2D(ax, az, 90227) < 0.72;
+            let openN = vEdge(cx, cz - 1);
+            let openS = vEdge(cx, cz);
+            let openW = hEdge(cx - 1, cz);
+            let openE = hEdge(cx, cz);
+            if ((cx === 0 && cz === 0) || (cx === 0 && cz === -1) || (cx === 0 && cz === -2)) {
+                openN = true; openS = true;
+            }
+            if (type === 'l2_el3a' || type === 'l2_survivors' || type === 'l2_machina') {
+                openN = true; openS = true; openW = true; openE = true;
+            }
+            if (!openN && !openS && !openW && !openE) {
+                openN = true; openE = true;
+            }
+            return { openN, openS, openW, openE };
+        }
+
+        function buildL2Chunk(cx, cz) {
+            const key = `${cx},${cz}`;
+            const roomType = getL2ChunkType(cx, cz);
+            const prng = mulberry32(hashString(`L2:${WORLD_SEED}:${cx}:${cz}`));
+            const ox = cx * CHUNK_SIZE, oz = cz * CHUNK_SIZE, cs = CHUNK_SIZE, chH = L2_CEIL_H;
+            const group = new THREE.Group();
+            group.position.set(ox, 0, oz);
+            const walls = [], pits = [], doors = [], graves = [], leaves = [], souls = [], crates = [], pickups = [], npcs = [], safeBoxes = [], landmarks = [], paintings = [], pathsDoors = [], fakeWindows = [], vendingMachines = [], customGeos = [];
+            const isDark = roomType === 'l2_dark', isTrack = roomType === 'l2_track', isEl3a = roomType === 'l2_el3a', isVoid = roomType === 'l2_void', isMachina = roomType === 'l2_machina', isSurvivors = roomType === 'l2_survivors';
+            const conn = getL2Connections(cx, cz);
+
+            const fGeo = createTiledPlaneGeo(cs, cs, 2.2);
+            customGeos.push(fGeo);
+            const fl = new THREE.Mesh(fGeo, sharedMats.l2Floor);
+            fl.rotation.x = -Math.PI / 2;
+            group.add(fl);
+            const cl = new THREE.Mesh(sharedGeos.plane, sharedMats.l2Ceil);
+            cl.rotation.x = Math.PI / 2;
+            cl.scale.set(cs, cs, 1);
+            cl.position.y = chH;
+            group.add(cl);
+
+            const addW = (lx, lz, w, d, h = chH, yb = 0, mat = sharedMats.l2Wall, coll = true) => {
+                const isTiled = (mat === sharedMats.l2Wall || mat === sharedMats.l2Brick);
+                let m;
+                if (isTiled) {
+                    const g = createTiledBoxGeo(w, h, d, 2.6, 2.6);
+                    customGeos.push(g);
+                    m = new THREE.Mesh(g, mat);
+                } else {
+                    m = new THREE.Mesh(sharedGeos.unitBox, mat);
+                    m.scale.set(w, h, d);
+                }
+                m.position.set(lx, yb + h / 2, lz);
+                group.add(m);
+                if (coll) walls.push({ minX: ox + lx - w / 2, maxX: ox + lx + w / 2, minZ: oz + lz - d / 2, maxZ: oz + lz + d / 2, minY: yb, maxY: yb + h });
+                return m;
+            };
+            const addPipe = (lx, ly, lz, len, rad, rotX, rotZ, mat) => {
+                const p = new THREE.Mesh(sharedGeos.pipeLong, mat);
+                p.scale.set(rad / 0.08, len / CHUNK_SIZE, rad / 0.08);
+                p.position.set(lx, ly, lz);
+                p.rotation.set(rotX, 0, rotZ);
+                group.add(p);
+            };
+            const addCrateL2 = (lx, lz) => {
+                const id = `l2_c_${cx}_${cz}_${crates.length}`;
+                if (openedIds.has(id)) return;
+                const mesh = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l1Crate);
+                mesh.scale.set(0.86, 0.74, 0.86);
+                mesh.position.set(lx, 0.37, lz);
+                group.add(mesh);
+                const col = { minX: ox + lx - 0.44, maxX: ox + lx + 0.44, minZ: oz + lz - 0.44, maxZ: oz + lz + 0.44, minY: 0, maxY: 0.95 };
+                walls.push(col);
+                crates.push({ id, mesh, col, pos: new THREE.Vector3(ox + lx, 0.55, oz + lz), opened: false, sector: 'gilded', seenSince: 0 });
+            };
+            const addLampFixture = (lx, lz, mat, colHex, intensity, dist) => {
+                const housing = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l2SteelBeam);
+                housing.scale.set(0.32, 0.1, 1.55);
+                housing.position.set(lx, chH - 0.08, lz);
+                group.add(housing);
+                const lp = new THREE.Mesh(sharedGeos.lamp, mat);
+                lp.scale.set(0.24, 1.45, 1);
+                lp.rotation.x = Math.PI / 2;
+                lp.position.set(lx, chH - 0.135, lz);
+                group.add(lp);
+                if (intensity > 0) {
+                    const pl = new THREE.PointLight(colHex, intensity, dist);
+                    pl.position.set(lx, chH - 0.55, lz);
+                    group.add(pl);
+                }
+            };
+
+            if (isEl3a) {
+                safeBoxes.push({ type: 'base', minX: ox - 7.5, maxX: ox + 7.5, minZ: oz - 7.5, maxZ: oz + 7.5 });
+                addW(-7.8, 0, 0.5, 16, chH, 0, sharedMats.l2Wall, true);
+                addW(7.8, 0, 0.5, 16, chH, 0, sharedMats.l2Wall, true);
+                addW(0, -7.8, 16, 0.5, chH, 0, sharedMats.l2Wall, true);
+                const sign = new THREE.Mesh(sharedGeos.plane, new THREE.MeshBasicMaterial({ map: makeAlphaSign('EL3A 终点站', 'B.N.T.G. · Level 2 主基地', '#202d22', '#9ec5a5') }));
+                sign.scale.set(3.8, 1.2, 1);
+                sign.position.set(0, 2.75, -7.45);
+                group.add(sign);
+                const l1DoorMesh = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l2DoorCream);
+                l1DoorMesh.scale.set(1.5, 2.4, 0.16);
+                l1DoorMesh.position.set(-5.2, 1.2, -7.48);
+                group.add(l1DoorMesh);
+                const l1Sign = new THREE.Mesh(sharedGeos.plane, new THREE.MeshBasicMaterial({ map: makeSignTexture('LEVEL 1', '#1f2937', '#93c5fd', '返回宜居地带') }));
+                l1Sign.scale.set(1.4, 0.58, 1);
+                l1Sign.position.set(-5.2, 2.75, -7.42);
+                group.add(l1Sign);
+                pickups.push({
+                    id: `l2_exit_l1_${key}`, kind: 'office_prop',
+                    pos: new THREE.Vector3(ox - 5.2, 1.1, oz - 6.8), mesh: l1DoorMesh, taken: false,
+                    label: '按 [E] 返回 Level 1「宜居地带」',
+                    onUse: () => transitionToLevel(1)
+                });
+                const l3DoorMesh = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l2SteelBeam);
+                l3DoorMesh.scale.set(1.6, 2.5, 0.18);
+                l3DoorMesh.position.set(5.2, 1.25, -7.48);
+                group.add(l3DoorMesh);
+                const l3Sign = new THREE.Mesh(sharedGeos.plane, new THREE.MeshBasicMaterial({ map: makeSignTexture('LEVEL 3', '#3b1d14', '#fdba74', '发电站') }));
+                l3Sign.scale.set(1.4, 0.58, 1);
+                l3Sign.position.set(5.2, 2.8, -7.42);
+                group.add(l3Sign);
+                pickups.push({
+                    id: `l2_exit_l3_${key}`, kind: 'office_prop',
+                    pos: new THREE.Vector3(ox + 5.2, 1.1, oz - 6.8), mesh: l3DoorMesh, taken: false,
+                    label: '按 [E] 前往 Level 3「发电站」',
+                    onUse: () => triggerEnding('l3')
+                });
+                [-2.2, 0, 2.2].forEach(rx => {
+                    const rail = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l2SteelBeam);
+                    rail.scale.set(0.14, 0.1, 15.5);
+                    rail.position.set(rx, 0.05, 0);
+                    group.add(rail);
+                });
+                const cart = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l2TrackYellow);
+                cart.scale.set(1.6, 1.5, 3.2);
+                cart.position.set(-2.2, 0.85, -3.5);
+                group.add(cart);
+                walls.push({ minX: ox - 3.0, maxX: ox - 1.4, minZ: oz - 5.1, maxZ: oz - 1.9, minY: 0, maxY: 1.7 });
+                addLampFixture(-2.2, 0, sharedMats.l2LampOrange, 0xffd088, 1.4, 18);
+                addLampFixture(2.2, -3.5, sharedMats.l2LampWhite, 0xdce8f8, 1.1, 14);
+                addCrateL2(4.2, -3.2);
+                addCrateL2(4.2, 2.2);
+                const npcMesh = createNpcMesh(0x4b634e, 0xe8e7d5, false);
+                npcMesh.position.set(4.6, 0, -0.5);
+                group.add(npcMesh);
+                walls.push({ minX: ox + 4.3, maxX: ox + 4.9, minZ: oz - 0.8, maxZ: oz - 0.2, minY: 0, maxY: 1.9 });
+                npcs.push({
+                    id: 'l2_el3a_rep',
+                    name: 'B.N.T.G. 铁路调度员',
+                    role: '办公区 EL3A',
+                    pos: new THREE.Vector3(ox + 4.6, 1.25, oz - 0.5),
+                    mesh: npcMesh,
+                    handler: () => openNoteModal('B.N.T.G. · EL3A 终点站', '“大停电让铁道瘫痪了整整两年，现在虽然亮了，机器还是半死不活的。想歇脚就待在终点站里。”', 'bntg-style', [
+                        { label: '免费休整并补水', cls: 'success', onClick: () => { state.hp = Math.min(100, state.hp + 35); state.hydration = 100; state.sanity = 100; playPickupSound(); showToast('在 EL3A 终点站休整完成！', 2000); closeAllModals(); } }
+                    ])
+                });
+            } else if (isSurvivors) {
+                safeBoxes.push({ type: 'base', minX: ox - 7.5, maxX: ox + 7.5, minZ: oz - 7.5, maxZ: oz + 7.5 });
+                addW(-7.8, 0, 0.5, 16, chH, 0, sharedMats.l2Brick, true);
+                addW(7.8, 0, 0.5, 16, chH, 0, sharedMats.l2Brick, true);
+                const sign = new THREE.Mesh(sharedGeos.plane, new THREE.MeshBasicMaterial({ map: makeAlphaSign('幸存者营地', '原协济迷失者 · Level 2 安全点', '#3b2c1a', '#fde68a') }));
+                sign.scale.set(3.8, 1.2, 1);
+                sign.position.set(0, 2.75, -7.45);
+                group.add(sign);
+                addLampFixture(0, 0, sharedMats.l2LampOrange, 0xffd088, 1.4, 18);
+                addCrateL2(-4.5, -2.5);
+                addCrateL2(4.5, -2.5);
+                const npcMesh = createNpcMesh(0x5c4a32, 0xfde68a, false);
+                npcMesh.position.set(0, 0, -2.5);
+                group.add(npcMesh);
+                walls.push({ minX: ox - 0.3, maxX: ox + 0.3, minZ: oz - 2.8, maxZ: oz - 2.2, minY: 0, maxY: 1.9 });
+                npcs.push({
+                    id: 'l2_survivors_austin',
+                    name: 'Austin（幸存者）',
+                    role: '原协济迷失者导师',
+                    pos: new THREE.Vector3(ox, 1.25, oz - 2.5),
+                    mesh: npcMesh,
+                    handler: () => openNoteModal('Level 2 · 幸存者营地', '“我们曾叫‘协济迷失者’。猎犬袭击摧毁了老据点后，活下来的人重建了这里。\n\n本层管道交错且实体密集，听到动静立刻潜行或用威慑吼退猎犬，别在断电暗区久留。”', 'paper-style', [
+                        { label: '在营地包扎休整（恢复生命与理智）', cls: 'success', onClick: () => { state.hp = Math.min(100, state.hp + 40); state.sanity = 100; state.bleedTimer = 0; playPickupSound(); showToast('幸存者导师帮你包扎好了伤口！', 2200); closeAllModals(); } }
+                    ])
+                });
+            } else {
+                const useBrick = prng() < 0.38 || isMachina;
+                const wMat = useBrick ? sharedMats.l2Brick : sharedMats.l2Wall;
+                const halfW = isTrack ? 2.6 : 1.95;
+                const cornerW = cs / 2 - halfW;
+                const cornerCenter = halfW + cornerW / 2;
+
+                [[-cornerCenter, -cornerCenter], [cornerCenter, -cornerCenter], [-cornerCenter, cornerCenter], [cornerCenter, cornerCenter]].forEach(([px, pz]) => {
+                    addW(px, pz, cornerW, cornerW, chH, 0, wMat, true);
+                });
+
+                if (!conn.openN) addW(0, -halfW - 0.3, halfW * 2, 0.6, chH, 0, wMat, true);
+                if (!conn.openS) addW(0, halfW + 0.3, halfW * 2, 0.6, chH, 0, wMat, true);
+                if (!conn.openW) addW(-halfW - 0.3, 0, 0.6, halfW * 2, chH, 0, wMat, true);
+                if (!conn.openE) addW(halfW + 0.3, 0, 0.6, halfW * 2, chH, 0, wMat, true);
+
+                if (!conn.openW) {
+                    const pX = -halfW + 0.22;
+                    addPipe(pX, 0.72, 0, halfW * 2 - 0.2, 0.14, Math.PI / 2, 0, sharedMats.l2PipeRust);
+                    addPipe(pX + 0.04, 1.52, 0, halfW * 2 - 0.2, 0.22, Math.PI / 2, 0, sharedMats.l2PipeFoil);
+                    addPipe(pX + 0.02, 2.35, 0, halfW * 2 - 0.2, 0.18, Math.PI / 2, 0, sharedMats.l2PipeRust);
+                }
+                if (!conn.openE) {
+                    const pX = halfW - 0.22;
+                    addPipe(pX, 1.15, 0, halfW * 2 - 0.2, 0.14, Math.PI / 2, 0, sharedMats.l2PipeFoil);
+                    addPipe(pX - 0.04, 2.1, 0, halfW * 2 - 0.2, 0.18, Math.PI / 2, 0, sharedMats.l2PipeRust);
+                }
+                if (!conn.openN) {
+                    const pZ = -halfW + 0.22;
+                    addPipe(0, 1.25, pZ, halfW * 2 - 0.2, 0.18, 0, Math.PI / 2, sharedMats.l2PipeRust);
+                    addPipe(0, 2.2, pZ, halfW * 2 - 0.2, 0.14, 0, Math.PI / 2, sharedMats.l2PipeFoil);
+                }
+                if (!conn.openS) {
+                    const pZ = halfW - 0.22;
+                    addPipe(0, 1.55, pZ, halfW * 2 - 0.2, 0.16, 0, Math.PI / 2, sharedMats.l2PipeFoil);
+                }
+
+                [-0.75, 0.75].forEach((off, idx) => {
+                    const mat = idx % 2 === 0 ? sharedMats.l2PipeFoil : sharedMats.l2PipeRust;
+                    if (conn.openN || conn.openS) addPipe(off, chH - 0.26, 0, cs, 0.12, Math.PI / 2, 0, mat);
+                    if (conn.openE || conn.openW) addPipe(0, chH - 0.34, off, cs, 0.10, 0, Math.PI / 2, mat);
+                });
+
+                [-halfW, halfW].forEach(pos => {
+                    const b1 = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l2SteelBeam);
+                    b1.scale.set(0.18, 0.2, halfW * 2);
+                    b1.position.set(pos, chH - 0.1, 0);
+                    group.add(b1);
+                });
+
+                if (isMachina) {
+                    addCrateL2(-0.9, -0.9);
+                    const scrapId = `l2_machina_${cx}_${cz}`;
+                    if (!openedIds.has(scrapId)) {
+                        const gear = new THREE.Mesh(sharedGeos.octTable, sharedMats.l2PipeFoil);
+                        gear.scale.set(0.55, 0.45, 0.55);
+                        gear.position.set(0.8, 0.18, 0.8);
+                        group.add(gear);
+                        pickups.push({
+                            id: scrapId, kind: 'office_prop', pos: new THREE.Vector3(ox + 0.8, 0.6, oz + 0.8), mesh: gear, taken: false,
+                            label: '按 [E] 搜刮机巧子民遗留零件',
+                            onUse: () => {
+                                openedIds.add(scrapId);
+                                if (gear.parent) gear.parent.remove(gear);
+                                inv.scrap += 2;
+                                addJournal('machina_lore', '机巧子民遗迹记录', '公元前 1000 年前后定居于 Level 2 的古老智慧实体，因过度拆解本层机械而于 1850 年后销声匿迹。');
+                                updateHUD(true); playPickupSound();
+                                showToast('搜刮获得废品零件 ×2，已收录机巧子民档案！', 2400);
+                            }
+                        });
+                    }
+                }
+
+                if (isTrack && (conn.openN || conn.openS)) {
+                    [-1.05, 1.05].forEach(rx => {
+                        const r = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l2SteelBeam);
+                        r.scale.set(0.14, 0.09, cs);
+                        r.position.set(rx, 0.045, 0);
+                        group.add(r);
+                    });
+                    if (prng() < 0.3) {
+                        const cart = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l2TrackYellow);
+                        cart.scale.set(1.4, 1.3, 2.3);
+                        cart.position.set(0, 0.72, 0);
+                        group.add(cart);
+                        walls.push({ minX: ox - 0.75, maxX: ox + 0.75, minZ: oz - 1.2, maxZ: oz + 1.2, minY: 0, maxY: 1.5 });
+                    }
+                }
+
+                if (!isDark) {
+                    const useOrange = prng() < 0.48;
+                    const lMat = useOrange ? sharedMats.l2LampOrange : sharedMats.l2LampWhite;
+                    const lCol = useOrange ? 0xffb347 : 0xdce8f8;
+                    addLampFixture(0, 0, lMat, lCol, 1.2, 14);
+                } else {
+                    const purpleMat = new THREE.MeshBasicMaterial({ color: 0xa855f7 });
+                    addLampFixture(0, 0, purpleMat, 0x9333ea, 0.65, 10);
+                }
+
+                if (isVoid && !conn.openE) {
+                    const v = new THREE.Mesh(sharedGeos.plane, sharedMats.pitVoid);
+                    v.scale.set(1.08, 2.15, 1);
+                    v.position.set(halfW - 0.04, 1.075, 0);
+                    v.rotation.y = -Math.PI / 2;
+                    group.add(v);
+                }
+
+                if (prng() < 0.48 && !isTrack) addCrateL2((prng() < 0.5 ? -1 : 1) * (halfW - 0.65), (prng() < 0.5 ? -1 : 1) * (halfW - 0.65));
+                if (prng() < 0.36) {
+                    const barrel = new THREE.Mesh(sharedGeos.bucket, sharedMats.l2PipeRust);
+                    barrel.scale.set(1.2, 1.25, 1.2);
+                    barrel.position.set((prng() < 0.5 ? -1 : 1) * (halfW - 0.55), 0.44, 0);
+                    group.add(barrel);
+                }
+
+                if (cx === 0 && cz === 0 && !conn.openW) {
+                    const backL1 = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l2DoorCream);
+                    backL1.scale.set(0.16, 2.4, 1.45);
+                    backL1.position.set(-halfW + 0.08, 1.2, 0);
+                    group.add(backL1);
+                    const backL1Sign = new THREE.Mesh(sharedGeos.plane, new THREE.MeshBasicMaterial({ map: makeSignTexture('LEVEL 1', '#1f2937', '#93c5fd', '返回') }));
+                    backL1Sign.scale.set(1.2, 0.5, 1);
+                    backL1Sign.position.set(-halfW + 0.17, 2.7, 0);
+                    backL1Sign.rotation.y = Math.PI / 2;
+                    group.add(backL1Sign);
+                    pickups.push({
+                        id: 'l2_spawn_back_l1', kind: 'office_prop',
+                        pos: new THREE.Vector3(ox - halfW + 0.55, 1.1, oz), mesh: backL1, taken: false,
+                        label: '按 [E] 推门返回 Level 1「宜居地带」',
+                        onUse: () => transitionToLevel(1)
+                    });
+                }
+
+                if ((roomType === 'l2_tunnel' || roomType === 'l2_dark' || roomType === 'l2_track') && prng() < 0.10) {
+                    const vmSide = prng() < 0.5 ? -1 : 1;
+                    const vmId = `l2_vm_${cx}_${cz}_${vmSide < 0 ? 'L' : 'R'}`;
+                    if (!openedIds.has(vmId)) {
+                        const vmG = new THREE.Group();
+                        const body = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l2VendingFront);
+                        body.scale.set(1.22, 1.85, 0.78);
+                        body.position.y = 0.925;
+                        vmG.add(body);
+                        const back = new THREE.Mesh(sharedGeos.plane, sharedMats.l2VendingBack);
+                        back.scale.set(1.14, 1.72, 1);
+                        back.position.set(0, 0.95, -0.40);
+                        back.rotation.y = Math.PI;
+                        vmG.add(back);
+                        const hand = new THREE.Mesh(sharedGeos.unitBox, sharedMats.l2BoneHand);
+                        hand.scale.set(0.14, 0.10, 0.42);
+                        hand.position.set(0, 0.62, 0.36);
+                        hand.visible = false;
+                        vmG.add(hand);
+                        const topLimb = new THREE.Mesh(sharedGeos.pipeLong, sharedMats.l2BoneHand);
+                        topLimb.scale.set(0.75, 0.55, 0.75);
+                        topLimb.position.set(-0.25, 2.25, 0.15);
+                        topLimb.rotation.z = 0.65;
+                        topLimb.visible = false;
+                        vmG.add(topLimb);
+                        const botLimb = new THREE.Mesh(sharedGeos.pipeLong, sharedMats.l2BoneHand);
+                        botLimb.scale.set(0.75, 0.55, 0.75);
+                        botLimb.position.set(0.25, -0.25, 0.15);
+                        botLimb.rotation.z = -0.65;
+                        botLimb.visible = false;
+                        vmG.add(botLimb);
+                        const lx = vmSide * (halfW - 0.55);
+                        const lz = (prng() - 0.5) * 1.4;
+                        vmG.position.set(lx, 0, lz);
+                        vmG.rotation.y = vmSide < 0 ? Math.PI / 2 : -Math.PI / 2;
+                        group.add(vmG);
+                        const col = { minX: ox + lx - 0.68, maxX: ox + lx + 0.68, minZ: oz + lz - 0.68, maxZ: oz + lz + 0.68, minY: 0, maxY: 1.9 };
+                        walls.push(col);
+                        vendingMachines.push({
+                            id: vmId, group: vmG, hand, topLimb, botLimb, col,
+                            pos: new THREE.Vector3(ox + lx, 1.0, oz + lz),
+                            hp: 160, enraged: false, dispenseTimer: 0,
+                            lastRestockDay: Math.floor(state.timeAlive / 43200),
+                            items: [
+                                { code: 'A1', name: '糖果纸包裹的人肉块', hp: 18, sa: 16, hy: 8, desc: '机器伸出白骨化断手把一块四英寸人肉推了出来。' },
+                                { code: 'B4', name: '脊髓薯片袋', hp: 12, sa: 14, hy: 5, desc: '袋内装满十几节脊髓，多巴胺瞬间冲上大脑。' },
+                                { code: 'C2', name: '苏打质感人血瓶', hp: 10, sa: 12, hy: 28, desc: '气泡在暗红液体里翻涌，甜腻得令人发麻。' },
+                                { code: 'D7', name: '染血心脏 / 糖霜人皮', hp: 24, sa: 22, hy: 12, desc: '机身后部暗格传来微弱却凄厉的啜泣。' }
+                            ]
+                        });
+                    }
+                }
+            }
+            scene.add(group);
+            return { cx, cz, key, rev: 0, roomType, group, walls, pits, doors, graves, leaves, souls, crates, pickups, npcs, safeBoxes, landmarks, paintings, pathsDoors, fakeWindows, vendingMachines, customGeos };
         }
 
         function makeCanvasTex(size, drawFn, repeatX = 1, repeatY = 1) {
@@ -1755,7 +2896,55 @@
                 for (let y = 32; y < 190; y += 22) ctx.fillRect(26, y, 70 + ((y * 37) % 120), 6);
                 ctx.fillStyle = '#fde047'; ctx.font = 'bold 24px monospace'; ctx.textAlign = 'center'; ctx.fillText('BACK OS', s / 2, 228);
             });
+            const fakeWinTex = makeCanvasTex(256, (ctx, s) => {
+                ctx.fillStyle = '#040404'; ctx.fillRect(0, 0, s, s);
+                ctx.strokeStyle = '#d4d4d8'; ctx.lineWidth = 10; ctx.strokeRect(8, 8, s - 16, s - 16);
+                ctx.strokeStyle = '#27272a'; ctx.lineWidth = 6;
+                ctx.beginPath(); ctx.moveTo(s / 2, 12); ctx.lineTo(s / 2, s - 12); ctx.moveTo(12, s / 2); ctx.lineTo(s - 12, s / 2); ctx.stroke();
+            });
+            const l2BrickTex = makeCanvasTex(256, (ctx, s) => {
+                ctx.fillStyle = '#3d3028'; ctx.fillRect(0, 0, s, s);
+                for (let r = 0; r < 8; r++) {
+                    const y = r * 32, off = (r % 2) * 32;
+                    for (let x = -32; x < s + 32; x += 64) {
+                        const sh = ((r * 13 + x) % 14) - 7;
+                        ctx.fillStyle = `rgb(${78 + sh},${60 + sh},${49 + sh})`;
+                        ctx.fillRect(x + off + 2, y + 2, 60, 28);
+                    }
+                }
+            }, 2, 1.5);
+            const vmFrontTex = makeCanvasTex(256, (ctx, s) => {
+                ctx.fillStyle = '#1e3a5f'; ctx.fillRect(0, 0, s, s);
+                ctx.fillStyle = '#e2e8f0'; ctx.fillRect(24, 24, s - 48, 128);
+                ctx.fillStyle = '#991b1b'; ctx.fillRect(24, 168, s - 48, 64);
+                ctx.fillStyle = '#fef08a'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center';
+                ctx.fillText('A1 B4 C2 D7', s / 2, 206);
+            });
+            const vmBackTex = makeCanvasTex(256, (ctx, s) => {
+                ctx.fillStyle = '#18181b'; ctx.fillRect(0, 0, s, s);
+                ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 6; ctx.strokeRect(10, 10, s - 20, s - 20);
+                ctx.fillStyle = '#f4f4f5'; ctx.textAlign = 'center'; ctx.font = 'bold 22px sans-serif';
+                ctx.fillText('人制品售货机', s / 2, 56);
+                ctx.font = '18px sans-serif'; ctx.fillText('艾里克家族出品', s / 2, 98);
+                ctx.font = 'italic 15px serif'; ctx.fillText('“它于人人，人人为它，它为人人。”', s / 2, 152);
+                ctx.font = '16px monospace'; ctx.fillText('2019 · 亚利桑那', s / 2, 202);
+            });
 
+            sharedMats.fakeWindow = new THREE.MeshBasicMaterial({ map: fakeWinTex });
+            sharedMats.l2VendingFront = new THREE.MeshStandardMaterial({ map: vmFrontTex, roughness: 0.35 });
+            sharedMats.l2VendingBack = new THREE.MeshBasicMaterial({ map: vmBackTex });
+            sharedMats.l2BoneHand = new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.7 });
+            sharedMats.l2Wall = new THREE.MeshStandardMaterial({ map: concWallTex, color: 0x9b9286, roughness: 0.94, metalness: 0.06 });
+            sharedMats.l2Brick = new THREE.MeshStandardMaterial({ map: l2BrickTex, roughness: 0.96 });
+            sharedMats.l2Floor = new THREE.MeshStandardMaterial({ map: concFloorTex, color: 0x6e6860, roughness: 0.92 });
+            sharedMats.l2Ceil = new THREE.MeshStandardMaterial({ color: 0x2a2622, roughness: 0.96 });
+            sharedMats.l2PipeRust = new THREE.MeshStandardMaterial({ color: 0x7c442e, roughness: 0.72, metalness: 0.42 });
+            sharedMats.l2PipeFoil = new THREE.MeshStandardMaterial({ color: 0xc2b9a8, roughness: 0.36, metalness: 0.68 });
+            sharedMats.l2LampOrange = new THREE.MeshBasicMaterial({ color: 0xffb347 });
+            sharedMats.l2LampWhite = new THREE.MeshBasicMaterial({ color: 0xe6f0ff });
+            sharedMats.l2DoorCream = new THREE.MeshStandardMaterial({ color: 0xc8c0ae, roughness: 0.75, metalness: 0.15 });
+            sharedMats.l2TrackYellow = new THREE.MeshStandardMaterial({ color: 0xd4a62a, roughness: 0.55, metalness: 0.35 });
+            sharedMats.l2SteelBeam = new THREE.MeshStandardMaterial({ color: 0x45494f, roughness: 0.5, metalness: 0.7 });
             sharedMats.wall = new THREE.MeshStandardMaterial({ map: wallColor, roughness: 0.9, metalness: 0.02 });
             sharedMats.archWall = new THREE.MeshStandardMaterial({ color: 0xb0a882, bumpMap: wallBump, bumpScale: 0.012, roughness: 0.87 });
             sharedMats.carpet = new THREE.MeshStandardMaterial({ map: carpetColor, roughness: 0.96 });
@@ -2171,7 +3360,7 @@
             const group = new THREE.Group();
             group.position.set(ox, 0, oz);
 
-            const walls = [], pits = [], doors = [], graves = [], leaves = [], souls = [], crates = [], pickups = [], npcs = [], safeBoxes = [], landmarks = [], paintings = [], pathsDoors = [], customGeos = [];
+            const walls = [], pits = [], doors = [], graves = [], leaves = [], souls = [], crates = [], pickups = [], npcs = [], safeBoxes = [], landmarks = [], paintings = [], pathsDoors = [], fakeWindows = [], customGeos = [];
             let ashPoints = null, statuePos = null, manilaBox = null, manilaNotePos = null, manilaCabinet = null;
             let archRestPos = null, flickerWallBox = null, agonyCenter = null;
 
@@ -2269,7 +3458,7 @@
                 const ashGeo = new THREE.BufferGeometry(); ashGeo.setAttribute('position', new THREE.BufferAttribute(ashPos, 3));
                 ashPoints = new THREE.Points(ashGeo, sharedMats.agonyAsh); group.add(ashPoints);
                 scene.add(group);
-                return { cx, cz, key, rev, roomType, group, walls, pits, doors, graves, leaves, souls, ashPoints, statuePos, crates, pickups, npcs, safeBoxes, landmarks, paintings, pathsDoors, customGeos, manilaBox, manilaNotePos, manilaCabinet, archRestPos, flickerWallBox, agonyCenter, seenSince: 0 };
+                return { cx, cz, key, rev, roomType, group, walls, pits, doors, graves, leaves, souls, ashPoints, statuePos, crates, pickups, npcs, safeBoxes, landmarks, paintings, pathsDoors, fakeWindows, customGeos, manilaBox, manilaNotePos, manilaCabinet, archRestPos, flickerWallBox, agonyCenter, seenSince: 0 };
             }
 
             if (roomType !== 'pitfall') {
@@ -2436,7 +3625,7 @@
             }
 
             scene.add(group);
-            return { cx, cz, key, rev, roomType, group, walls, pits, doors, graves, leaves, souls, ashPoints, statuePos, crates, pickups, npcs, safeBoxes, landmarks, paintings, pathsDoors, customGeos, manilaBox, manilaNotePos, manilaCabinet, archRestPos, flickerWallBox, agonyCenter, seenSince: 0 };
+            return { cx, cz, key, rev, roomType, group, walls, pits, doors, graves, leaves, souls, ashPoints, statuePos, crates, pickups, npcs, safeBoxes, landmarks, paintings, pathsDoors, fakeWindows, customGeos, manilaBox, manilaNotePos, manilaCabinet, archRestPos, flickerWallBox, agonyCenter, seenSince: 0 };
         }
 
         function disposePathsNetwork() {
@@ -2885,6 +4074,10 @@
             addW(0, 31.5, 8, wt, F2 - 3.6, 3.6, sharedMats.alphaWoodWall, false);
             addSign(0, 31.88, 3.85, 0, sharedMats.signZephyr, 4.2, 1.05);
             addSign(0, 31.12, 3.85, Math.PI, sharedMats.signZephyr, 4.2, 1.05);
+            const l11SignTex = makeAlphaSign('LEVEL 1.1', '腐败的走廊 · 南侧东墙', '#1e3a5f', '#7dd3fc');
+            addSign(12.0, 31.92, 3.35, 0, new THREE.MeshBasicMaterial({ map: l11SignTex }), 2.8, 0.9);
+            const l11DoorMesh = addW(12.0, 31.85, 2.2, 0.3, 2.8, 0, sharedMats.l1MetalDoor, false);
+            addProp('enter_l11_prop', 'office_prop', 12.0, 32.15, 0, '按 [E] 进入 Level 1.1「腐败的走廊」', l11DoorMesh, () => transitionToL11());
             addW(-19.5, -31.5, 33, wt, F2, 0, sharedMats.alphaCreamWall);
             addW(19.5, -31.5, 33, wt, F2, 0, sharedMats.alphaCreamWall);
             addW(0, -31.5, 6, wt, F2 - 3.6, 3.6, sharedMats.alphaCreamWall, false);
@@ -3130,7 +4323,7 @@
             addNpcA('alpha_brief_2f', '调查指导 · 霍克', '探险署 · 会议室 A', 0, -28.6, F2, 0, 0xd8c35f, 0xfff5a6, () => {
                 const openH = () => openNoteModal('会议室 A · 外勤战术简报', '“想了解哪条生存守则？我们每批新干员都得先在这儿把风险啃透。”', 'meg-style', [
                     { label: '问问 12 大层与贸易路线', onClick: () => openNoteModal('霍克 · 跨层后勤网', '“Alpha 基地靠丝绸之路（L248）、早间公路、黑暗公路（绕开 L6/L7）以及蓝色通道收发物资。你去 3F 东翼贸易中转站就能看见路线板。”', 'meg-style', [{ label: '返回', onClick: openH }]) },
-                    { label: '问问 Level 1 常见实体反制', onClick: () => openNoteModal('霍克 · 实体对抗口诀', '“笑魇趋光——关手电 [F]；猎犬惧吼——直视并按 [H]；肢团听声——按 [C] 蹲伏慢行。遇到落单人类别只凭话少判断，真正辨认窃皮者的只有血液——‘血液鲜红，他们仍在；血液透明，赶快逃开’！切勿激怒温顺游荡的窃皮者。实体有时会追进小径，记得关门并抵住铁门。”', 'meg-style', [{ label: '返回', onClick: openH }]) }
+                    { label: '问问 Level 1 常见实体反制', onClick: () => openNoteModal('霍克 · 实体对抗口诀', '“笑魇趋光——关手电 [F]；猎犬惧吼——直视并按 [H]；肢团听声——按 [C] 蹲伏慢行。遇到落单人类别只凭话少判断，真正辨认窃皮者的只有血液——‘血液鲜红，他们仍在；血液透明，赶快逃开’！切勿激怒温顺游荡的窃皮者。另外，墙上那些漆黑的‘假窗户’绝对不要碰！”', 'meg-style', [{ label: '返回', onClick: openH }]) }
                 ]);
                 openH();
             });
@@ -3383,7 +4576,7 @@
             const group = new THREE.Group();
             group.position.set(ox, 0, oz);
 
-            const walls = [], pits = [], doors = [], graves = [], leaves = [], souls = [], crates = [], pickups = [], npcs = [], safeBoxes = [], lamps = [], landmarks = [], paintings = [], pathsDoors = [], customGeos = [];
+            const walls = [], pits = [], doors = [], graves = [], leaves = [], souls = [], crates = [], pickups = [], npcs = [], safeBoxes = [], lamps = [], landmarks = [], paintings = [], pathsDoors = [], fakeWindows = [], customGeos = [];
             let l2ExitBox = null;
 
             const wallMat = sector === 'gilded' ? sharedMats.l1GildedWall
@@ -3459,7 +4652,7 @@
 
             if (sector === 'alpha_footprint') {
                 scene.add(group);
-                return { cx, cz, key, rev: 0, roomType: sector, group, walls, pits, doors, graves, leaves, souls, crates, pickups, npcs, safeBoxes, lamps, landmarks, paintings, pathsDoors, customGeos, l2ExitBox };
+                return { cx, cz, key, rev: 0, roomType: sector, group, walls, pits, doors, graves, leaves, souls, crates, pickups, npcs, safeBoxes, lamps, landmarks, paintings, pathsDoors, fakeWindows, customGeos, l2ExitBox };
             }
 
             if (sector !== 'trader' && sector !== 'hippocrates') {
@@ -3652,7 +4845,7 @@
                 safeBoxes.push({ type: 'base', minX: ox - 6.5, maxX: ox + 6.5, minZ: oz - 6.5, maxZ: oz + 6.5 });
                 addCloth(0, -4.5, sharedMats.l1SpeedCloth, 0);
                 addNpc('speed_npc', '速切讲解员', '速切玩家报名点', 0, -2.5, 0x16144d, 0xf8fafc, () => {
-                    openNoteModal('速切玩家 · 可控切行提示', '“盯住某个地标走很久却没靠近？那是 Level 1 的非欧几何在骗你的眼睛，赶紧换一个参照物。\n\n从 Alpha 基地出北门一直朝【正北 0°】走，管道越密、温度越高的地方通向 Level 2。”', 'speed-style');
+                    openNoteModal('速切玩家 · 可控切行提示', '“盯住某个地标走很久却没靠近？那是 Level 1 的非欧几何在骗你的眼睛，赶紧换一个参照物。\n\n从 Alpha 基地出北门一直朝【正北 0°】走，管道越密、温度越高的地方通向 Level 2。至于墙上的黑色‘假窗户’……别好奇，那是去 Level 1.5 的单程票。”', 'speed-style');
                 });
             } else if (sector === 'l2exit') {
                 addWall(-6.5, 0, 1.2, 12, chH, 0, sharedMats.l1L2Wall);
@@ -3665,6 +4858,21 @@
                 l2ExitBox = { minX: ox - 2.6, maxX: ox + 2.6, minZ: oz - 7.8, maxZ: oz - 5.2 };
                 const sign = new THREE.Mesh(sharedGeos.plane, sharedMats.signLevel2);
                 sign.scale.set(2.4, 0.9, 1); sign.position.set(0, 2.7, -6.9); group.add(sign);
+            }
+
+            if ((sector === 'aquila' || sector === 'gilded' || sector === 'gothic' || sector === 'ouroboros') && prng() < 0.22 && !isInsideAlphaPad(ox - 5.8, oz + 7.2)) {
+                const wx = -5.8, wz = 7.2;
+                addWall(wx, wz, 2.1, 0.32, chH, 0, sharedMats.l1Wall, true);
+                const fw = new THREE.Mesh(sharedGeos.plane, sharedMats.fakeWindow);
+                fw.scale.set(1.25, 1.65, 1);
+                fw.position.set(wx, 1.75, wz - 0.18);
+                fw.rotation.y = Math.PI;
+                group.add(fw);
+                const fw2 = fw.clone();
+                fw2.position.z = wz + 0.18;
+                fw2.rotation.y = 0;
+                group.add(fw2);
+                fakeWindows.push({ pos: new THREE.Vector3(ox + wx, 1.5, oz + wz) });
             }
 
             const forcePathsDoor = (state.l1FirstLmSpawned && key === state.l1FirstLmChunkKey);
@@ -3766,7 +4974,7 @@
             }
 
             scene.add(group);
-            return { cx, cz, key, rev: 0, roomType: sector, group, walls, pits, doors, graves, leaves, souls, crates, pickups, npcs, safeBoxes, lamps, landmarks, paintings, pathsDoors, customGeos, l2ExitBox };
+            return { cx, cz, key, rev: 0, roomType: sector, group, walls, pits, doors, graves, leaves, souls, crates, pickups, npcs, safeBoxes, lamps, landmarks, paintings, pathsDoors, fakeWindows, customGeos, l2ExitBox };
         }
 
         function unloadChunk(key) {
@@ -3777,14 +4985,17 @@
         }
 
         function updateChunks(elapsed) {
-            if (state.inPaths) return;
+            if (state.inPaths || currentLevel === 1.1 || currentLevel === 1.5) return;
             const pcx = Math.round(player.pos.x / CHUNK_SIZE), pcz = Math.round(player.pos.z / CHUNK_SIZE);
             const needed = new Set();
             for (let dx = -LOAD_RADIUS; dx <= LOAD_RADIUS; dx++) {
                 for (let dz = -LOAD_RADIUS; dz <= LOAD_RADIUS; dz++) {
                     const cx = pcx + dx, cz = pcz + dz, key = `${cx},${cz}`;
                     needed.add(key);
-                    if (!activeChunks.has(key)) activeChunks.set(key, currentLevel === 0 ? buildL0Chunk(cx, cz) : buildL1Chunk(cx, cz));
+                    if (!activeChunks.has(key)) {
+                        const built = currentLevel === 0 ? buildL0Chunk(cx, cz) : (currentLevel === 2 ? buildL2Chunk(cx, cz) : buildL1Chunk(cx, cz));
+                        activeChunks.set(key, built);
+                    }
                 }
             }
             for (const key of Array.from(activeChunks.keys())) if (!needed.has(key)) unloadChunk(key);
@@ -4307,18 +5518,22 @@
         }
 
         function updateEntities(dt, elapsed) {
-            if (currentLevel !== 1 || state.gameOver || state.modalOpen) return;
+            if ((currentLevel !== 1 && currentLevel !== 2) || state.gameOver || state.modalOpen) return;
             if (state.inPaths) { updatePathsEntities(dt, elapsed); return; }
 
-            const maxEnt = state.flickerPhase === 'dark' ? 4 : 2;
-            if (!state.inSafeBase && l1Entities.length < maxEnt && Math.random() < dt * (state.flickerPhase === 'dark' ? 0.48 : 0.14)) {
+            const isL2 = currentLevel === 2;
+            const maxEnt = isL2 ? (state.currentZone === 'l2_dark' ? 5 : 4) : (state.flickerPhase === 'dark' ? 4 : 2);
+            const spawnRate = isL2 ? (state.currentZone === 'l2_dark' ? 0.55 : 0.34) : (state.flickerPhase === 'dark' ? 0.48 : 0.14);
+            if (!state.inSafeBase && l1Entities.length < maxEnt && Math.random() < dt * spawnRate) {
                 const ang = player.currentYaw + (Math.random() - 0.5) * 2.2;
-                const d = 14 + Math.random() * 10;
+                const d = isL2 ? (11 + Math.random() * 10) : (14 + Math.random() * 10);
                 const wx = player.pos.x - Math.sin(ang) * d, wz = player.pos.z - Math.cos(ang) * d;
-                if (!isInsideAlphaPad(wx, wz)) {
-                    const pool = state.flickerPhase === 'dark'
-                        ? ['smiler', 'hound', 'clump', 'duller', 'arm', 'wretch', 'skinstealer']
-                        : ['skinstealer', 'wanderer', 'skinstealer', 'wanderer', 'hound', 'duller'];
+                if (isL2 || !isInsideAlphaPad(wx, wz)) {
+                    const pool = isL2
+                        ? (state.currentZone === 'l2_dark' ? ['smiler', 'hound', 'clump', 'wretch', 'arm'] : ['smiler', 'hound', 'clump', 'wretch', 'duller'])
+                        : (state.flickerPhase === 'dark'
+                            ? ['smiler', 'hound', 'clump', 'duller', 'arm', 'wretch', 'skinstealer']
+                            : ['skinstealer', 'wanderer', 'skinstealer', 'wanderer', 'hound', 'duller']);
                     l1Entities.push(spawnEntity(pool[Math.floor(Math.random() * pool.length)], wx, wz));
                 }
             }
@@ -4333,9 +5548,22 @@
                     e.hp = Math.min(e.maxHp, e.hp + dt * 2.2);
                 }
 
+                let enteredSafe = false;
+                for (const ch of activeChunks.values()) {
+                    if (!ch.safeBoxes) continue;
+                    for (const sb of ch.safeBoxes) {
+                        if (e.pos.x > sb.minX && e.pos.x < sb.maxX && e.pos.z > sb.minZ && e.pos.z < sb.maxZ) {
+                            enteredSafe = true;
+                            break;
+                        }
+                    }
+                    if (enteredSafe) break;
+                }
+                if (enteredSafe) { scene.remove(e.mesh); l1Entities.splice(i, 1); continue; }
+
                 const toP = new THREE.Vector3(player.pos.x - e.pos.x, 0, player.pos.z - e.pos.z);
                 const dist = toP.length();
-                if (dist > 36 || isInsideAlphaPad(e.pos.x, e.pos.z)) { scene.remove(e.mesh); l1Entities.splice(i, 1); continue; }
+                if (dist > 36 || (!isL2 && isInsideAlphaPad(e.pos.x, e.pos.z))) { scene.remove(e.mesh); l1Entities.splice(i, 1); continue; }
                 if (dist > 0.001) toP.normalize();
 
                 let moveVec = toP.clone();
@@ -4452,6 +5680,15 @@
                 if (speed !== 0) {
                     e.pos.addScaledVector(moveVec, speed * dt);
                 }
+                for (const ch of activeChunks.values()) {
+                    if (!ch.safeBoxes) continue;
+                    for (const sb of ch.safeBoxes) {
+                        if (e.pos.x > sb.minX - 0.6 && e.pos.x < sb.maxX + 0.6 && e.pos.z > sb.minZ - 0.6 && e.pos.z < sb.maxZ + 0.6) {
+                            e.pos.subScaledVector(moveVec, speed * dt);
+                            break;
+                        }
+                    }
+                }
                 e.mesh.position.x = e.pos.x; e.mesh.position.z = e.pos.z;
                 e.mesh.lookAt(lookTargetX, e.mesh.position.y, lookTargetZ);
             }
@@ -4461,14 +5698,16 @@
             if (state.transitioning || targetLvl === currentLevel) return;
             state.transitioning = true;
             const veil = document.getElementById('transition-veil');
-            document.getElementById('transition-title').textContent = targetLvl === 1 ? '切入 Level 1 · 宜居地带' : '返回 Level 0 · 阈界';
-            document.getElementById('transition-sub').textContent = targetLvl === 1 ? '刺耳的嗡鸣渐渐消散，冰冷的混凝土在脚下展开……' : '现实的褶皱再次合拢，泛黄的壁纸重回视野。';
+            document.getElementById('transition-title').textContent = targetLvl === 1 ? '切入 Level 1 · 宜居地带' : (targetLvl === 2 ? '切入 Level 2 · 废弃公共带' : '返回 Level 0 · 阈界');
+            document.getElementById('transition-sub').textContent = targetLvl === 1 ? '刺耳的嗡鸣渐渐消散，冰冷的混凝土在脚下展开……' : (targetLvl === 2 ? '炽热的金属管线与窄轨铁道在黑暗中延伸……' : '现实的褶皱再次合拢，泛黄的壁纸重回视野。');
             veil.style.opacity = '1';
 
             setTimeout(() => {
                 for (const key of Array.from(activeChunks.keys())) unloadChunk(key);
                 disposeAlphaBase();
                 disposePathsNetwork();
+                disposeL11();
+                disposeL15();
                 clearEntities();
                 for (const ym of yarnMarkers) scene.remove(ym);
                 yarnMarkers.length = 0;
@@ -4595,6 +5834,7 @@
                 clearEntities();
                 if (state.inPaths) { exitPaths(); }
                 else if (currentLevel === 1) { player.pos.set(0, 0, 0); player.vel.set(0, 0, 0); updateChunks(0); }
+                else if (currentLevel === 1.5) { showToast('迁跃浆果在 Level 1.5 似乎毫无效果……', 2600); closeAllModals(); return; }
                 else { state.agonyExposure = 0; player.pos.set(0, 0, 0); updateChunks(0); }
                 state.berryBlockTimer = 60;
                 playVanishSound(); showToast('吞下迁跃浆果，瞬间脱离险境！（短时间内无法切出本层）', 2600);
@@ -4675,7 +5915,7 @@
             ctx.clearRect(0, 0, w, h);
 
             let jitter = 0;
-            if (currentLevel === 0 && state.inAgony) jitter = (Math.random() - 0.5) * 28;
+            if ((currentLevel === 0 && state.inAgony) || currentLevel === 1.5) jitter = (Math.random() - 0.5) * 38;
             else if (currentLevel === 1 && !state.inPaths && !state.inAlphaBase && !state.inSafeBase && state.nonEuclidDrift > 0.3) {
                 jitter = Math.sin(performance.now() * 0.008) * 3.5;
             }
@@ -4722,7 +5962,7 @@
             const degEl = document.getElementById('compass-deg');
             if (degEl) {
                 const padDeg = String(Math.round(rawDeg) % 360).padStart(3, '0');
-                degEl.textContent = (currentLevel === 0 && state.inAgony) ? '?? · ---°' : `${dirNames[dirIdx]} · ${padDeg}°`;
+                degEl.textContent = ((currentLevel === 0 && state.inAgony) || currentLevel === 1.5) ? '?? · ---°' : `${dirNames[dirIdx]} · ${padDeg}°`;
             }
         }
 
@@ -4748,6 +5988,7 @@
             document.getElementById('badge-bleed').classList.toggle('show', state.bleedTimer > 0 || state.hp < 50);
             document.getElementById('badge-smoke').classList.toggle('show', state.pathsSmoke > 12);
             document.getElementById('badge-trap').classList.toggle('show', state.lockedTrap);
+            document.getElementById('badge-invert').classList.toggle('show', currentLevel === 1.5);
 
             if (force) renderHotbar();
         }
@@ -4769,6 +6010,11 @@
                 const ef = audioCtx.createBiquadFilter(); ef.type = 'bandpass'; ef.frequency.value = 520; ef.Q.value = 2.4;
                 evpGain = audioCtx.createGain(); evpGain.gain.value = 0;
                 ns.connect(ef); ef.connect(evpGain); evpGain.connect(audioCtx.destination); ns.start();
+
+                const wn = audioCtx.createBufferSource(); wn.buffer = buf; wn.loop = true;
+                const wf = audioCtx.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 880; wf.Q.value = 5.2;
+                l15WhisperGain = audioCtx.createGain(); l15WhisperGain.gain.value = 0;
+                wn.connect(wf); wf.connect(l15WhisperGain); l15WhisperGain.connect(audioCtx.destination); wn.start();
 
                 const lo = audioCtx.createOscillator(); lo.type = 'triangle'; lo.frequency.value = 46;
                 const lf = audioCtx.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = 140;
@@ -4822,7 +6068,7 @@
             } catch (e) {}
         }
         function playFootstep(surface) {
-            if (!audioCtx || !config.audioOn) return;
+            if (!audioCtx || !config.audioOn || currentLevel === 1.5) return;
             try {
                 const n = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
                 if (surface === 'wood') { o.type = 'triangle'; o.frequency.setValueAtTime(145, n); o.frequency.exponentialRampToValueAtTime(68, n + 0.065); g.gain.setValueAtTime(0.065, n); }
@@ -4922,8 +6168,154 @@
             document.getElementById('note-modal').style.display = 'none';
             document.getElementById('inv-modal').style.display = 'none';
             document.getElementById('pause-modal').style.display = 'none';
+            const dm = document.getElementById('dev-modal');
+            if (dm) dm.style.display = 'none';
             state.modalOpen = false;
             requestLockSafe();
+        }
+
+        function openDevModal() {
+            state.modalOpen = true;
+            document.getElementById('dev-auth-err').textContent = '';
+            document.getElementById('dev-auth-view').style.display = devUnlocked ? 'none' : 'block';
+            document.getElementById('dev-panel-view').style.display = devUnlocked ? 'block' : 'none';
+            document.getElementById('btn-dev-god').textContent = config.godMode ? '无敌模式：开启' : '无敌模式：关闭';
+            document.getElementById('btn-dev-god').classList.toggle('success', config.godMode);
+            document.getElementById('dev-modal').style.display = 'flex';
+            unlockPointerIfOpen();
+            if (!devUnlocked) {
+                const inp = document.getElementById('dev-pass-input');
+                inp.value = '';
+                setTimeout(() => inp.focus(), 50);
+            }
+        }
+
+        function devTeleport(target) {
+            const ensureLevel = (lvl, afterFn) => {
+                if (currentLevel === lvl && !state.inPaths) {
+                    afterFn();
+                    updateChunks(0);
+                    updateHUD(true);
+                    return;
+                }
+                if (state.inPaths) {
+                    disposePathsNetwork();
+                    state.inPaths = false;
+                    state.inTunnel = false;
+                }
+                for (const key of Array.from(activeChunks.keys())) unloadChunk(key);
+                disposeAlphaBase();
+                disposeL11();
+                disposeL15();
+                clearEntities();
+                currentLevel = lvl;
+                state.inSafeBase = false;
+                state.inAlphaBase = false;
+                state.inManilaInterior = false;
+                state.inAgony = false;
+                state.agonyExposure = 0;
+                const def = LEVEL_DEFS[currentLevel];
+                scene.fog.color.setHex(def.fogColor);
+                scene.background.setHex(def.fogColor);
+                scene.fog.density = def.fogDensity;
+                document.getElementById('canvas-wrap').style.filter = lvl === 1.5 ? 'contrast(118%)' : 'none';
+                lastGrayAmt = -1;
+                if (lvl === 1) alphaBaseData = buildAlphaBase();
+                if (lvl === 1.1) buildL11();
+                if (lvl === 1.5) buildL15();
+                afterFn();
+                updateChunks(0);
+                updateHUD(true);
+            };
+
+            closeAllModals();
+            if (target === 'l0_spawn') {
+                ensureLevel(0, () => { player.pos.set(0, 0, 0); player.vel.set(0, 0, 0); });
+            } else if (target === 'l0_manila') {
+                ensureLevel(0, () => {
+                    const cx = 7, cz = 7;
+                    player.pos.set(cx * CHUNK_SIZE, 0, cz * CHUNK_SIZE);
+                    player.vel.set(0, 0, 0);
+                });
+            } else if (target === 'l0_agony') {
+                ensureLevel(0, () => {
+                    const cx = 12, cz = 12, key = `${cx},${cz}`;
+                    player.pos.set(cx * CHUNK_SIZE, 0, cz * CHUNK_SIZE + 5.2);
+                    player.vel.set(0, 0, 0);
+                    player.targetYaw = 0; player.currentYaw = 0;
+                    const ch = buildL0Chunk(cx, cz);
+                    if (ch.roomType !== 'agony') {
+                        unloadChunk(key);
+                        const prevDist = state.distanceWalked;
+                        state.distanceWalked = Math.max(prevDist, 250);
+                        for (let r = 10; r < 40; r++) {
+                            for (let dx = -1; dx <= 1; dx++) {
+                                if (getL0ChunkType(r, r + dx, 0) === 'agony') {
+                                    player.pos.set(r * CHUNK_SIZE, 0, (r + dx) * CHUNK_SIZE + 5.2);
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                });
+            } else if (target === 'l1_spawn') {
+                ensureLevel(1, () => { player.pos.set(0, 0, 0); player.vel.set(0, 0, 0); });
+            } else if (target === 'l1_alpha_1f') {
+                ensureLevel(1, () => { player.pos.set(ALPHA_BASE_X, 0, ALPHA_BASE_Z + 22); player.vel.set(0, 0, 0); });
+            } else if (target === 'l1_alpha_2f') {
+                ensureLevel(1, () => { player.pos.set(ALPHA_BASE_X, ALPHA_F2_Y, ALPHA_BASE_Z - 11.5); player.vel.set(0, 0, 0); });
+            } else if (target === 'l1_alpha_3f') {
+                ensureLevel(1, () => { player.pos.set(ALPHA_BASE_X, ALPHA_F3_Y, ALPHA_BASE_Z + 26.5); player.vel.set(0, 0, 0); });
+            } else if (target === 'l1_alpha_kat') {
+                ensureLevel(1, () => { player.pos.set(ALPHA_BASE_X - 19.5, ALPHA_F3_Y, ALPHA_BASE_Z - 18.0); player.vel.set(0, 0, 0); });
+            } else if (target === 'l1_trader') {
+                ensureLevel(1, () => { player.pos.set(9 * CHUNK_SIZE, 0, -4 * CHUNK_SIZE + 2); player.vel.set(0, 0, 0); });
+            } else if (target === 'l1_hippocrates') {
+                ensureLevel(1, () => { player.pos.set(-9 * CHUNK_SIZE, 0, -5 * CHUNK_SIZE + 2); player.vel.set(0, 0, 0); });
+            } else if (target === 'l1_nomad') {
+                ensureLevel(1, () => { player.pos.set(6 * CHUNK_SIZE, 0, 4 * CHUNK_SIZE + 2); player.vel.set(0, 0, 0); });
+            } else if (target === 'l1_speed') {
+                ensureLevel(1, () => { player.pos.set(-6 * CHUNK_SIZE, 0, 4 * CHUNK_SIZE + 2); player.vel.set(0, 0, 0); });
+            } else if (target === 'l1_paths') {
+                ensureLevel(1, () => {
+                    player.pos.set(0, 0, 0);
+                    enterPaths({ seedKey: 'dev_paths' });
+                });
+            } else if (target === 'l1_l2exit') {
+                ensureLevel(1, () => { player.pos.set(0, 0, -16 * CHUNK_SIZE + 2); player.vel.set(0, 0, 0); });
+            } else if (target.startsWith('l11_')) {
+                ensureLevel(1.1, () => {
+                    const depthMap = {
+                        l11_s1: 4,
+                        l11_s2: L11_S1_END + 10,
+                        l11_jakob: L11_S2_END - 14,
+                        l11_s3: L11_S2_END + 12,
+                        l11_s4: L11_S3_END + 12,
+                        l11_s5: L11_S4_END + 12
+                    };
+                    const d = depthMap[target] || 4;
+                    player.pos.set(L11_OFFSET_X, getL11FloorY(d), L11_OFFSET_Z - d);
+                    player.vel.set(0, 0, 0);
+                    player.targetYaw = 0; player.currentYaw = 0;
+                });
+            } else if (target === 'l15_entry') {
+                ensureLevel(1.5, () => {
+                    player.pos.set(L15_OFFSET_X, 0, L15_OFFSET_Z - 3.0);
+                    player.vel.set(0, 0, 0);
+                    player.targetYaw = 0; player.currentYaw = 0;
+                });
+            } else if (target === 'l15_door') {
+                ensureLevel(1.5, () => {
+                    player.pos.set(L15_OFFSET_X, 0, L15_OFFSET_Z - (L15_TOTAL_LEN - 12));
+                    player.vel.set(0, 0, 0);
+                    player.targetYaw = 0; player.currentYaw = 0;
+                });
+            } else if (target === 'l2_spawn') {
+                ensureLevel(2, () => { player.pos.set(0, 0, 0); player.vel.set(0, 0, 0); });
+            } else if (target === 'l2_el3a') {
+                ensureLevel(2, () => { player.pos.set(0, 0, -3 * CHUNK_SIZE + 2); player.vel.set(0, 0, 0); });
+            }
+            showToast('开发者传送完成', 1400);
         }
 
         function openNoteModal(title, body, styleClass = '', actions = null) {
@@ -5232,6 +6624,21 @@
 
         function triggerEnding(type) {
             if (state.gameOver) return;
+            if (config.godMode && type !== 'l2' && type !== 'l11_beacon' && type !== 'l15_mother') {
+                state.hp = 100;
+                state.hydration = 100;
+                state.sanity = 100;
+                state.floraMutation = 0;
+                state.bleedTimer = 0;
+                state.pathsSmoke = 0;
+                state.agonyExposure = 0;
+                if (type === 'pit') {
+                    player.pos.y = 2.0;
+                    player.vel.y = 0;
+                }
+                showToast('无敌模式已免疫致命状态', 1500);
+                return;
+            }
             state.gameOver = true;
             touchMove.x = 0; touchMove.z = 0; lookTouchId = null;
             unlockPointerIfOpen();
@@ -5258,9 +6665,18 @@
             } else if (type === 'smoke') {
                 titleEl.textContent = '窒息 · 营火浓烟'; titleEl.style.color = '#d1d5db';
                 descEl.textContent = '你在没有通风口的小径房间里点燃了木柴。\n浓烟迅速吞没了狭小的空间，剥夺了你最后一口氧气。';
+            } else if (type === 'l11_beacon') {
+                titleEl.textContent = '区域 5 · 光标'; titleEl.style.color = '#f8fafc';
+                descEl.textContent = '你在黑白交错、剧烈起伏的腐败走廊尽头迎向了那道令人狂热的白光。\n“光在召唤……升华了他们的存在……”';
+            } else if (type === 'l15_mother') {
+                titleEl.textContent = 'Level 1.5 · 真正的日志 6'; titleEl.style.color = '#e4e4e7';
+                descEl.textContent = '门在你身后消失了。\n“过来，孩子。妈妈爱你。”\n“快脱下这丑陋的东西……妈妈为你准备了更好的衣服。”\n\n远离母亲，否则她会为你解放。\n母亲爱我。母亲爱你。';
             } else if (type === 'l2') {
                 titleEl.textContent = '已进入 Level 2 · 废弃公共带'; titleEl.style.color = '#fca5a5';
                 descEl.textContent = '你穿过灼热的金属管道走廊，空气变得闷热而轰鸣。\n（后续层级持续扩建中）';
+            } else if (type === 'l3') {
+                titleEl.textContent = '已进入 Level 3 · 发电站'; titleEl.style.color = '#fdba74';
+                descEl.textContent = '你推开沉重的工业闸门，震耳欲聋的电机轰鸣与高压电弧声迎面扑来。\n（当前版本阶段性通关 · Level 3 持续建设中）';
             } else {
                 titleEl.textContent = '生存终止'; titleEl.style.color = '#ef4444';
                 descEl.textContent = '你在后室的无尽回廊中倒下了。';
@@ -5399,6 +6815,13 @@
                     if (!d.state.isOpen) doorCols.push(d.colBox);
                 }
                 resolveWallList(doorCols);
+            } else if (currentLevel === 1.1 && l11Data) {
+                resolveWallList(l11Data.walls);
+                const depth = Math.max(0, L11_OFFSET_Z - player.pos.z);
+                const sec = getL11Sector(depth);
+                if (sec === 4 && Math.abs(player.pos.x - L11_OFFSET_X) > 4.2) overPit = true;
+            } else if (currentLevel === 1.5 && l15Data) {
+                resolveWallList(l15Data.walls);
             } else {
                 const pcx = Math.round(player.pos.x / CHUNK_SIZE), pcz = Math.round(player.pos.z / CHUNK_SIZE);
                 if (currentLevel === 1 && alphaBaseData) resolveWallList(alphaBaseData.walls);
@@ -5416,6 +6839,10 @@
 
             let supportY = overPit ? -99 : 0;
             const prevY = player.pos.y;
+            if (currentLevel === 1.1) {
+                const depth = Math.max(0, L11_OFFSET_Z - player.pos.z);
+                supportY = overPit ? -99 : getL11FloorY(depth);
+            }
             if (!state.inPaths && currentLevel === 1 && alphaBaseData && !overPit) {
                 const footLimit = player.pos.y + 0.85;
                 for (const f of alphaBaseData.floors) {
@@ -5468,15 +6895,27 @@
                 state.hp = Math.max(0, state.hp - dt * 0.42);
             }
 
-            const hyDrain = (state.inSafeBase || state.inManilaInterior || state.inPaths) ? 0.05 : 0.22;
-            state.hydration = Math.max(0, state.hydration - dt * hyDrain);
-            if (state.hydration <= 0) state.hp = Math.max(0, state.hp - dt * 2.2);
+            if (config.godMode) {
+                state.hp = 100;
+                state.hydration = 100;
+                state.stamina = 100;
+                state.sanity = 100;
+                state.bleedTimer = 0;
+                state.floraMutation = 0;
+                state.pathsSmoke = 0;
+                state.agonyExposure = 0;
+            } else {
+                const hyDrain = (state.inSafeBase || state.inManilaInterior || state.inPaths) ? 0.05 : 0.22;
+                state.hydration = Math.max(0, state.hydration - dt * hyDrain);
+                if (state.hydration <= 0) state.hp = Math.max(0, state.hp - dt * 2.2);
 
-            const roleSanMod = inv.megRole === 'research' ? 0.5 : 1.0;
-            if (state.inSafeBase || state.inManilaInterior || (state.inPaths && l1Entities.length === 0)) state.sanity = Math.min(100, state.sanity + dt * 4);
-            else if (currentLevel === 0) state.sanity = Math.max(0, state.sanity - dt * 0.25 * roleSanMod);
-            else if (state.flickerPhase === 'dark') state.sanity = Math.max(0, state.sanity - dt * 1.1 * roleSanMod);
-            if (state.hp <= 0) triggerEnding('dead');
+                const roleSanMod = inv.megRole === 'research' ? 0.5 : 1.0;
+                if (state.inSafeBase || state.inManilaInterior || (state.inPaths && l1Entities.length === 0)) state.sanity = Math.min(100, state.sanity + dt * 4);
+                else if (currentLevel === 0) state.sanity = Math.max(0, state.sanity - dt * 0.25 * roleSanMod);
+                else if (currentLevel === 1.5) state.sanity = Math.max(0, state.sanity - dt * 0.65 * roleSanMod);
+                else if (state.flickerPhase === 'dark') state.sanity = Math.max(0, state.sanity - dt * 1.1 * roleSanMod);
+                if (state.hp <= 0) triggerEnding('dead');
+            }
 
             if (player.isGrounded && stepDist > 0.002) {
                 player.bobPhase += stepDist * 2.55; player.stepAccum += stepDist;
@@ -5488,13 +6927,15 @@
 
             const restOffset = state.isResting ? -0.45 : (state.isCrouching ? -0.52 : 0);
             const bobY = player.isGrounded ? Math.sin(player.bobPhase) * 0.042 : 0;
+            const targetRoll = currentLevel === 1.5 ? Math.PI : 0;
+            state.l15CameraRoll += (targetRoll - state.l15CameraRoll) * Math.min(1, dt * 6);
             camera.position.set(player.pos.x, player.pos.y + PLAYER_EYE_H + restOffset + bobY, player.pos.z);
-            camera.quaternion.setFromEuler(new THREE.Euler(player.currentPitch, player.currentYaw, 0, 'YXZ'));
+            camera.quaternion.setFromEuler(new THREE.Euler(player.currentPitch, player.currentYaw, state.l15CameraRoll, 'YXZ'));
 
             const lookDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
             flashlight.position.copy(camera.position).addScaledVector(right, 0.12).add(new THREE.Vector3(0, -0.08, 0));
             flashTarget.position.copy(camera.position).addScaledVector(lookDir, 6);
-            flashlight.visible = config.flashlightOn;
+            flashlight.visible = config.flashlightOn && currentLevel !== 1.5;
 
             if (state.swingAnim > 0) {
                 state.swingAnim = Math.max(0, state.swingAnim - dt);
@@ -5547,6 +6988,53 @@
             state.inSafeBase = false; state.inAlphaBase = false;
             if (state.leafScreamCooldown > 0) state.leafScreamCooldown -= dt;
 
+            if (currentLevel === 1.5 && l15Data) {
+                const depth = Math.max(0, L15_OFFSET_Z - player.pos.z);
+                if (depth < 25) state.currentZone = 'l15_edge';
+                else if (depth < 145) state.currentZone = 'l15_hall';
+                else if (depth < 192) state.currentZone = 'l15_deep';
+                else state.currentZone = 'l15_core';
+
+                const distToMother = Math.abs(player.pos.z - l15Data.whisperAnchorZ);
+                const whisperStrength = THREE.MathUtils.clamp((distToMother - 14) / 110, 0, 1);
+                if (l15WhisperGain && audioCtx) {
+                    l15WhisperGain.gain.setTargetAtTime(config.audioOn ? (whisperStrength * 0.055) : 0, audioCtx.currentTime, 0.25);
+                }
+
+                state.l15WhisperTimer -= dt;
+                if (state.l15WhisperTimer <= 0) {
+                    state.l15WhisperTimer = 4.6 + Math.random() * 2.5;
+                    const evpEl = document.getElementById('evp-subtitle');
+                    if (distToMother < 18) {
+                        evpEl.textContent = '（低语声突然彻底安静了……有什么东西就在你身后。）';
+                    } else {
+                        evpEl.textContent = L15_WHISPERS[state.l15WhisperIdx % L15_WHISPERS.length];
+                        state.l15WhisperIdx++;
+                    }
+                    evpEl.style.opacity = Math.max(0.25, whisperStrength).toFixed(2);
+                }
+
+                for (const lg of l15Data.logs) {
+                    if (!state.currentInteract && player.pos.distanceTo(lg.pos) < 2.2) {
+                        state.currentInteract = { type: 'l15_log', log: lg, label: `按 [E] 阅读 ${lg.title}` };
+                    }
+                }
+                if (!state.currentInteract && player.pos.distanceTo(l15Data.doorPos) < 2.5) {
+                    state.currentInteract = { type: 'l15_door', label: '按 [E] 推开深处的漆黑之门' };
+                }
+
+                const pill = document.getElementById('interact-pill');
+                const crosshair = document.getElementById('crosshair');
+                const mInteract = document.getElementById('m-btn-interact');
+                if (state.currentInteract) {
+                    pill.textContent = isTouchDevice ? state.currentInteract.label.replace('[E]', '交互') : state.currentInteract.label;
+                    pill.style.display = 'block'; crosshair.classList.add('active'); mInteract.classList.add('active');
+                } else {
+                    pill.style.display = 'none'; crosshair.classList.remove('active'); mInteract.classList.remove('active');
+                }
+                return;
+            }
+
             if (state.inPaths && activePathsData) {
                 updateFlickerSystem(dt);
                 const pgx = THREE.MathUtils.clamp(Math.round((player.pos.x - PATHS_OFFSET_X) / PATHS_CELL) + 3, 0, PATHS_GRID - 1);
@@ -5595,6 +7083,50 @@
                 }
                 updateEntities(dt, elapsed);
 
+                const pill = document.getElementById('interact-pill');
+                const crosshair = document.getElementById('crosshair');
+                const mInteract = document.getElementById('m-btn-interact');
+                if (state.currentInteract) {
+                    pill.textContent = isTouchDevice ? state.currentInteract.label.replace('[E]', '交互') : state.currentInteract.label;
+                    pill.style.display = 'block'; crosshair.classList.add('active'); mInteract.classList.add('active');
+                } else {
+                    pill.style.display = 'none'; crosshair.classList.remove('active'); mInteract.classList.remove('active');
+                }
+                return;
+            }
+
+            if (currentLevel === 1.1 && l11Data) {
+                const depth = Math.max(0, L11_OFFSET_Z - player.pos.z);
+                const sec = getL11Sector(depth);
+                if (depth < 30 && sec === 1) state.currentZone = 'l11_op1';
+                else if (sec === 1 && depth >= L11_S1_END - 22) state.currentZone = 'l11_op2';
+                else if (sec === 1) state.currentZone = 'l11_s1';
+                else if (sec === 2 && Math.abs(depth - 215) < 12) state.currentZone = 'l11_op3';
+                else if (sec === 2 && depth >= L11_S2_END - 24) state.currentZone = 'l11_jakob';
+                else if (sec === 2) state.currentZone = 'l11_s2';
+                else if (sec === 3 && Math.abs(depth - 385) < 12) state.currentZone = 'l11_op4';
+                else if (sec === 3 && depth >= L11_S3_END - 28) state.currentZone = 'l11_op5';
+                else if (sec === 3) state.currentZone = 'l11_s3';
+                else if (sec === 4) state.currentZone = 'l11_s4';
+                else state.currentZone = 'l11_s5';
+
+                if (player.pos.distanceTo(l11Data.exitPos) < 2.8) {
+                    state.currentInteract = { type: 'exit_l11', label: '按 [E] 返回 Level 1（Alpha 基地南侧）' };
+                }
+                for (const cr of l11Data.crates) {
+                    if (!cr.opened && !state.currentInteract && player.pos.distanceTo(cr.pos) < 2.2) {
+                        state.currentInteract = { type: 'crate', crate: cr, chunk: l11Data, label: '按 [E] 撬开补给板条箱' };
+                    }
+                }
+                for (const np of l11Data.npcs) {
+                    if (!state.currentInteract && player.pos.distanceTo(np.pos) < 2.9) {
+                        state.currentInteract = { type: 'npc', npc: np, label: `按 [E] 与 ${np.name} 交谈` };
+                    }
+                }
+                if (depth >= L11_TOTAL_LEN - 14) {
+                    triggerEnding('l11_beacon');
+                    return;
+                }
                 const pill = document.getElementById('interact-pill');
                 const crosshair = document.getElementById('crosshair');
                 const mInteract = document.getElementById('m-btn-interact');
@@ -5705,13 +7237,20 @@
                     if (currentLevel === 1 && ch.l2ExitBox && state.berryBlockTimer <= 0) {
                         const b = ch.l2ExitBox;
                         if (player.pos.x > b.minX && player.pos.x < b.maxX && player.pos.z > b.minZ && player.pos.z < b.maxZ) {
-                            triggerEnding('l2'); return;
+                            transitionToLevel(2); return;
                         }
                     }
 
                     for (const d of ch.doors) {
                         d.pivot.rotation.y += ((d.isOpen ? d.openAngle : d.closedAngle) - d.pivot.rotation.y) * Math.min(1, dt * 8);
                         if (!state.currentInteract && player.pos.distanceTo(d.pos) < 2.0) state.currentInteract = { type: 'door', door: d, label: d.isOpen ? '按 [E] 关闭木门' : '按 [E] 推开木门' };
+                    }
+                    if (ch.fakeWindows) {
+                        for (const fw of ch.fakeWindows) {
+                            if (!state.currentInteract && player.pos.distanceTo(fw.pos) < 2.3) {
+                                state.currentInteract = { type: 'fake_window', label: '按 [E] 切入漆黑的“窗户”' };
+                            }
+                        }
                     }
                     if (ch.pathsDoors) {
                         for (const pd of ch.pathsDoors) {
@@ -5761,6 +7300,37 @@
                     for (const np of ch.npcs) {
                         if (!state.currentInteract && player.pos.distanceTo(np.pos) < 2.6) {
                             state.currentInteract = { type: 'npc', npc: np, label: `按 [E] 与 ${np.name} 交谈` };
+                        }
+                    }
+                    if (ch.vendingMachines) {
+                        for (const vm of ch.vendingMachines) {
+                            if (vm.hp <= 0) continue;
+                            if (vm.dispenseTimer > 0) {
+                                vm.dispenseTimer = Math.max(0, vm.dispenseTimer - dt);
+                                vm.hand.visible = vm.dispenseTimer > 0.25;
+                                vm.hand.position.z = 0.36 + Math.sin(vm.dispenseTimer * 8) * 0.26;
+                            } else {
+                                vm.hand.visible = false;
+                            }
+                            vm.topLimb.visible = vm.enraged;
+                            vm.botLimb.visible = vm.enraged;
+                            if (vm.enraged) {
+                                const dVm = player.pos.distanceTo(vm.pos);
+                                if (dVm < 2.2 && state.hitCooldown <= 0) {
+                                    state.hp = Math.max(0, state.hp - 22);
+                                    state.bleedTimer = Math.max(state.bleedTimer, 24);
+                                    state.hitCooldown = 1.4;
+                                    state.damageFlash = 1.0;
+                                    playHitSound();
+                                    showToast('人制品售货机的金属骷髅臂劈中了你！', 2400);
+                                    if (state.hp <= 0) { triggerEnding('dead'); return; }
+                                } else if (dVm > 18) {
+                                    vm.enraged = false;
+                                }
+                            }
+                            if (!state.currentInteract && player.pos.distanceTo(vm.pos) < 2.5) {
+                                state.currentInteract = { type: 'vending_36', vm, label: '按 [E] 查看售货机（Entity 36）' };
+                            }
                         }
                     }
                 }
@@ -5828,6 +7398,18 @@
             if (it.type === 'door') it.door.isOpen = !it.door.isOpen;
             else if (it.type === 'enter_paths') enterPaths(it.door);
             else if (it.type === 'exit_paths') exitPaths();
+            else if (it.type === 'fake_window') transitionToL15();
+            else if (it.type === 'l15_log') {
+                addJournal(it.log.id, it.log.title, it.log.body);
+                openNoteModal(it.log.title, it.log.body, 'invert-style');
+            } else if (it.type === 'l15_door') {
+                triggerEnding('l15_mother');
+            } else if (it.type === 'exit_l11') {
+                transitionToLevel(1);
+                setTimeout(() => {
+                    player.pos.set(ALPHA_BASE_X, 0, ALPHA_BASE_Z + ALPHA_HALF_D + 5.5);
+                }, 520);
+            }
             else if (it.type === 'paths_door') openPathsDoorModal(it.door);
             else if (it.type === 'paths_camp') openCampModal(it.spot);
             else if (it.type === 'landmark') {
@@ -5909,12 +7491,54 @@
                 it.npc.handler();
             } else if (it.type === 'human_talk') {
                 openHumanEncounterModal(it.entity);
+            } else if (it.type === 'vending_36') {
+                openEntity36Modal(it.vm);
             }
+        }
+
+        function openEntity36Modal(vm) {
+            const curCycle = Math.floor(state.timeAlive / 43200);
+            if (curCycle > vm.lastRestockDay) {
+                vm.lastRestockDay = curCycle;
+                vm.items.forEach(it => { it.taken = false; });
+            }
+            const body = '外观为前厅品牌的售货机，无需投币，仅有两个按钮（字母 / 数字）。\n背面刻字：\n“人制品售货机 · 艾里克家族出品\n‘它于人人，人人为它，它为人人。’ · 2019，亚利桑那”\n\n机身后部似乎传出微弱的啜泣声……';
+            const acts = vm.items.map(it => ({
+                label: it.taken ? `${it.code} · 已售罄` : `按按钮 ${it.code}（${it.name}）`,
+                cls: it.taken ? '' : 'danger',
+                onClick: () => {
+                    if (it.taken) { showToast('该格产品已被取走。', 1500); return; }
+                    it.taken = true;
+                    vm.dispenseTimer = 1.35;
+                    state.entity36Addiction = Math.min(100, state.entity36Addiction + 38);
+                    state.entity36MemoryTimer = 12;
+                    state.hp = Math.min(100, state.hp + it.hp);
+                    state.hydration = Math.min(100, state.hydration + it.hy);
+                    state.sanity = Math.max(0, state.sanity - it.sa);
+                    addJournal('entity_36_aeric', 'Entity 36 · 人制品售货机', '无需支付金额即可取用人体器官制品，伴随剧烈多巴胺成瘾与记忆抹除；背面署名为艾里克家族。切勿攻击或讨论其内部来源。');
+                    playPickupSound();
+                    showToast(`${it.desc}（成瘾度 ${Math.round(state.entity36Addiction)}%）`, 3400);
+                    closeAllModals();
+                }
+            }));
+            acts.push({
+                label: '检查背面并撬击/讨论暗格',
+                cls: 'danger',
+                onClick: () => {
+                    vm.enraged = true;
+                    playDoorRattleSound();
+                    showToast('顶部与底部暗门猛地弹开，两条54英寸金属骷髅臂朝你劈来！', 3400);
+                    closeAllModals();
+                }
+            });
+            openNoteModal('异常售货机 · 艾里克家族', body, 'grave-style', acts);
         }
 
         function updateAtmosphere(dt, elapsed) {
             let minManilaDist = 999, minAgonyDist = 999;
             state.inManilaInterior = false; state.inAgony = false;
+
+            document.getElementById('invert-vignette').style.opacity = currentLevel === 1.5 ? '0.65' : '0';
 
             if (currentLevel === 0) {
                 for (const ch of activeChunks.values()) {
@@ -5961,6 +7585,12 @@
                 if (state.manilaProximity > 0.15 && !state.gameOver) {
                     pianoTimer -= dt; if (pianoTimer <= 0) { pianoTimer = 1.6 + Math.random() * 1.4; triggerPianoNote(state.manilaProximity); }
                 }
+            } else if (currentLevel === 1.5) {
+                scene.fog.color.copy(L15_FOG_COL);
+                scene.background.copy(L15_FOG_COL);
+                scene.fog.density = LEVEL_DEFS[1.5].fogDensity;
+                ambientLight.intensity = 0.9;
+                hemiLight.intensity = 0.55;
             } else if (state.inPaths) {
                 document.getElementById('evp-subtitle').style.opacity = '0';
                 const pLight = state.flickerPhase === 'dark' ? 0.28
@@ -5970,6 +7600,24 @@
                 scene.fog.density = state.flickerPhase === 'dark' ? 0.088 : 0.055;
                 ambientLight.intensity = pLight;
                 hemiLight.intensity = pLight * 0.85;
+            } else if (currentLevel === 1.1) {
+                document.getElementById('evp-subtitle').style.opacity = '0';
+                const depth = Math.max(0, L11_OFFSET_Z - player.pos.z);
+                const sec = getL11Sector(depth);
+                const targetCol = sec === 1 ? new THREE.Color(0xc8d8e4) : (sec === 2 ? new THREE.Color(0x523b54) : (sec === 3 ? new THREE.Color(0x0b0e14) : new THREE.Color(0x18181b)));
+                scene.fog.color.lerp(targetCol, Math.min(1, dt * 3));
+                scene.background.copy(scene.fog.color);
+                scene.fog.density = sec === 3 ? 0.075 : (sec === 4 ? 0.048 : 0.025);
+                ambientLight.intensity = sec === 3 ? 0.22 : (sec === 1 ? 0.92 : 0.68);
+                hemiLight.intensity = sec === 3 ? 0.16 : 0.65;
+            } else if (currentLevel === 2) {
+                document.getElementById('evp-subtitle').style.opacity = '0';
+                const isDarkZone = state.currentZone === 'l2_dark' || state.currentZone === 'l2_void';
+                scene.fog.color.lerp(isDarkZone ? L2_DARK_FOG_COL : L2_FOG_COL, Math.min(1, dt * 3));
+                scene.background.copy(scene.fog.color);
+                scene.fog.density = isDarkZone ? 0.082 : 0.045;
+                ambientLight.intensity = isDarkZone ? 0.24 : 0.56;
+                hemiLight.intensity = isDarkZone ? 0.16 : 0.42;
             } else {
                 document.getElementById('evp-subtitle').style.opacity = '0';
                 let targetFog = L1_AQUILA_FOG;
@@ -6003,6 +7651,14 @@
                 state.damageFlash = Math.max(0, state.damageFlash - dt * 2.5);
                 document.getElementById('damage-vignette').style.opacity = state.damageFlash.toFixed(2);
             }
+            if (state.entity36Addiction > 0) {
+                state.entity36MemoryTimer -= dt;
+                if (state.entity36MemoryTimer <= 0) {
+                    state.entity36MemoryTimer = 28;
+                    state.sanity = Math.max(0, state.sanity - 4 * (state.entity36Addiction / 100));
+                    showToast('一阵多巴胺退潮掠过，你竟一时想不起刚才在售货机前做了什么……', 2600);
+                }
+            }
 
             updateBgmTracks(dt);
 
@@ -6012,6 +7668,7 @@
                     ? (0.055 * (1 - state.manilaProximity * 0.92) * (1 - grayAmt * 0.85) + (state.noiseSurgeActive ? (state.isCoveringEars ? 0.045 : 0.14) : 0)) : 0;
                 humGain.gain.setTargetAtTime(targetHum, audioCtx.currentTime, 0.18);
                 if (evpGain) evpGain.gain.setTargetAtTime((config.audioOn && !state.gameOver && currentLevel === 0) ? (grayAmt * 0.045) : 0, audioCtx.currentTime, 0.25);
+                if (l15WhisperGain && currentLevel !== 1.5) l15WhisperGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.2);
                 const bgmPlaying = bgmActiveIdx >= 0 && bgmEls[bgmActiveIdx] && !bgmEls[bgmActiveIdx].paused;
                 if (l1DroneGain) l1DroneGain.gain.setTargetAtTime((config.audioOn && !state.gameOver && currentLevel === 1 && !bgmPlaying) ? (state.inSafeBase ? 0.015 : 0.036) : 0, audioCtx.currentTime, 0.25);
             }
@@ -6052,6 +7709,8 @@
             for (const key of Array.from(activeChunks.keys())) unloadChunk(key);
             disposeAlphaBase();
             disposePathsNetwork();
+            disposeL11();
+            disposeL15();
             chunkRevisions.clear(); openedIds.clear(); talkedNpcs.clear(); journal.length = 0; crateCache.clear(); clearEntities();
             for (const ym of yarnMarkers) scene.remove(ym); yarnMarkers.length = 0;
 
@@ -6080,6 +7739,8 @@
             state.cratesOpened = 0; state.entitiesRepelled = 0;
             state.gameOver = false; state.agonyEnded = false; state.exitSpawned = false; state.exitChunkKey = null;
             state.warpCooldown = 0; state.berryBlockTimer = 0; state.tomMealCooldown = 0; state.collectPayoutCooldown = 0; state.mushroomCooldown = 0;
+            state.l15CameraRoll = 0;
+            state.entity36Addiction = 0; state.entity36MemoryTimer = 0;
             document.getElementById('end-screen').style.display = 'none';
             document.getElementById('flicker-alert').style.display = 'none';
             if (sharedMats.l1LampTube) sharedMats.l1LampTube.color.setHex(0xe2e8ec);
@@ -6183,6 +7844,11 @@
                 initAudio();
                 const code = e.code;
                 if (state.modalOpen) {
+                    if (document.activeElement && document.activeElement.id === 'dev-pass-input') {
+                        if (code === 'Enter') document.getElementById('btn-dev-auth').click();
+                        else if (code === 'Escape') closeAllModals();
+                        return;
+                    }
                     if (code === 'Escape' || (code === 'KeyB' && document.getElementById('inv-modal').style.display === 'flex')) closeAllModals();
                     return;
                 }
@@ -6202,6 +7868,7 @@
                 if (code === 'KeyT' && !e.repeat) placeYarnMarker();
                 if (code === 'KeyB' && !e.repeat) openInventoryModal();
                 if (code === 'Escape' && !e.repeat && !isPointerLocked) openPauseModal();
+                if (code === 'F9' && !e.repeat) openDevModal();
                 if (code === 'KeyV' && !e.repeat) { config.vhsOn = !config.vhsOn; document.getElementById('vhs-overlay').style.display = config.vhsOn ? 'block' : 'none'; document.getElementById('vhs-stamp').style.display = config.vhsOn ? 'block' : 'none'; }
                 if (code === 'KeyM' && !e.repeat) { config.audioOn = !config.audioOn; showToast(config.audioOn ? '环境音效：已开启' : '环境音效：已静音', 1100); }
                 if (code.startsWith('Digit') && !e.repeat) {
@@ -6226,6 +7893,50 @@
             document.getElementById('btn-close-inv').onclick = closeAllModals;
             document.getElementById('btn-open-pause').onclick = () => { initAudio(); openPauseModal(); };
             document.getElementById('btn-resume').onclick = closeAllModals;
+            document.getElementById('btn-open-dev').onclick = () => { initAudio(); openDevModal(); };
+            document.getElementById('btn-close-dev').onclick = closeAllModals;
+            document.getElementById('btn-dev-auth').onclick = () => {
+                const val = document.getElementById('dev-pass-input').value.trim();
+                if (val === 'wuzizuishuai') {
+                    devUnlocked = true;
+                    document.getElementById('dev-auth-err').textContent = '';
+                    document.getElementById('dev-auth-view').style.display = 'none';
+                    document.getElementById('dev-panel-view').style.display = 'block';
+                    showToast('开发者模式已解锁', 1600);
+                } else {
+                    document.getElementById('dev-auth-err').textContent = '口令错误';
+                }
+            };
+            document.getElementById('btn-dev-god').onclick = () => {
+                config.godMode = !config.godMode;
+                const btn = document.getElementById('btn-dev-god');
+                btn.textContent = config.godMode ? '无敌模式：开启' : '无敌模式：关闭';
+                btn.classList.toggle('success', config.godMode);
+                showToast(config.godMode ? '无敌模式已开启' : '无敌模式已关闭', 1400);
+            };
+            document.getElementById('btn-dev-clear-ent').onclick = () => {
+                const cnt = l1Entities.length;
+                clearEntities();
+                if (shadowFigure) { shadowFigure.visible = false; shadowState.active = false; }
+                showToast(`已清除当前 ${cnt} 个实体及游荡黑影`, 1600);
+            };
+            document.getElementById('btn-dev-heal').onclick = () => {
+                state.hp = 100; state.hydration = 100; state.stamina = 100; state.sanity = 100;
+                state.bleedTimer = 0; state.floraMutation = 0; state.pathsSmoke = 0; state.agonyExposure = 0;
+                updateHUD(true);
+                showToast('所有生存指标已恢复至满值', 1500);
+            };
+            document.getElementById('btn-dev-supplies').onclick = () => {
+                inv.almondWater += 5; inv.ration += 5; inv.bandage += 5; inv.disinfectant += 3;
+                inv.yarn += 10; inv.planks += 10; inv.matches += 10; inv.scrap += 10; inv.aquila += 10;
+                inv.jumpBerry += 3; inv.stove = true; inv.sleepingBag = true;
+                inv.hasCrowbar = true; inv.crowbarLevel = 2; inv.hasWaterGun = true; inv.waterGunAmmo += 20;
+                updateViewmodels(); updateHUD(true);
+                showToast('已发放全套生存物资与武器', 1800);
+            };
+            document.querySelectorAll('#dev-panel-view [data-tp]').forEach(btn => {
+                btn.onclick = () => devTeleport(btn.dataset.tp);
+            });
             document.getElementById('opt-sens').oninput = (e) => { config.mouseSens = Number(e.target.value); };
             document.getElementById('opt-audio').onclick = () => { config.audioOn = !config.audioOn; document.getElementById('opt-audio').textContent = config.audioOn ? '已开启' : '已静音'; };
             document.getElementById('opt-vhs').onclick = () => { config.vhsOn = !config.vhsOn; document.getElementById('opt-vhs').textContent = config.vhsOn ? '已开启' : '已关闭'; document.getElementById('vhs-overlay').style.display = config.vhsOn ? 'block' : 'none'; document.getElementById('vhs-stamp').style.display = config.vhsOn ? 'block' : 'none'; };
